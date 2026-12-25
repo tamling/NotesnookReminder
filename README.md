@@ -11,15 +11,14 @@ A macOS menu bar app for Notesnook reminders. It syncs directly with your self-h
 ## Install
 
 ```
-git clone https://github.com/tamling/NotesnookReminder.git ~/NotesnookReminder
-bash ~/NotesnookReminder/install.sh
-bash ~/NotesnookReminder/login.sh
+bash <(curl -fsSL https://raw.githubusercontent.com/tamling/NotesnookReminder/main/install.sh)
 ```
 
 No icon in the menu bar? Open NotesnookReminder from Applications again. The list then appears in a window.
 
 Requirements: macOS 14+, Node.js 26+, Xcode or the Command Line Tools, a reachable self-hosted Notesnook server.
-`login.sh` asks for the server address and uses ports 5264 (sync), 8264 (auth), 7264 (events) and 6264 (monograph).
+The script builds everything, asks for the server address, signs you in and starts the app. Run it again to update.
+It uses ports 5264 (sync), 8264 (auth), 7264 (events) and 6264 (monograph).
 
 ## Notifications
 

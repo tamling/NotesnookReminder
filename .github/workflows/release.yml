@@ -35,7 +35,7 @@ jobs:
 
       - name: Build app
         run: |
-          bash build-app.sh "$RUNNER_TEMP"
+          bash install.sh --build-only "$RUNNER_TEMP"
           codesign --force --sign - "$RUNNER_TEMP/NotesnookReminder.app"
 
       - name: Publish release
