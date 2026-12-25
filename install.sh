@@ -8,12 +8,20 @@ HELPER_REPO="https://github.com/XDanielPaul/notesnook-mcp.git"
 HELPER_COMMIT="c69a74c9fb8650b29656ffccd69942603b776f1b"
 APP_PATH="/Applications/NotesnookReminder.app"
 BASE="$HOME/Library/Application Support/NotesnookReminder"
-HELPER="$BASE/helper"
+# No spaces allowed here: the Notesnook build script cannot handle them.
+HELPER="$HOME/.notesnook-reminder"
 export NOTESNOOK_MCP_DIR="$BASE/profile"
 export NOTESNOOK_MCP_KEYCHAIN_SERVICE="notesnook-reminder"
 CONFIG="$NOTESNOOK_MCP_DIR/config.json"
 
 fail() { echo "Error: $*" >&2; exit 1; }
+
+# The Notesnook build can fail without an error, so check its results.
+core_built() {
+  local p="$HELPER/vendor/notesnook/packages"
+  [ -f "$p/core/dist/types/index.d.ts" ] && [ -f "$p/core/dist/esm/index.js" ] && [ -f "$p/core/dist/cjs/index.js" ] &&
+    [ -f "$p/crypto/dist/index.js" ] && [ -f "$p/logger/dist/index.js" ] && [ -d "$p/intl/dist" ] && [ -f "$p/sodium/dist/node.js" ]
+}
 
 build_app() { # source folder, output folder
   local app="$2/NotesnookReminder.app"
@@ -38,6 +46,7 @@ if ! command -v node >/dev/null; then
 fi
 [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 26 ] || fail "Node.js 26 or newer is required (found: $(node -v)). Update it with: brew upgrade node"
 NODE="$(command -v node)"
+case "$HELPER" in *" "*) fail "The home folder path must not contain spaces: $HOME" ;; esac
 mkdir -p "$BASE"
 chmod 700 "$BASE"
 
@@ -51,16 +60,17 @@ fi
 pkill -x NotesnookReminder 2>/dev/null && sleep 2 || true
 
 echo "2/5 Building the sync helper (takes a few minutes the first time) ..."
+rm -rf "$BASE/helper" "$BASE"/.vendor-* # Build folder used up to v1.7.
 [ -d "$HELPER/.git" ] || git clone -q "$HELPER_REPO" "$HELPER"
 cd "$HELPER"
 git cat-file -e "$HELPER_COMMIT^{commit}" 2>/dev/null || git fetch -q origin
 git checkout -q "$HELPER_COMMIT"
 cp "$SRC"/helper/reminder-*.ts src/
-if [ ! -f "$BASE/.vendor-$HELPER_COMMIT" ]; then
+if ! core_built; then
   npm run vendor
-  npm ci --no-audit --no-fund
-  touch "$BASE/.vendor-$HELPER_COMMIT"
+  core_built || fail "The Notesnook core was not built. The messages above show why."
 fi
+[ "node_modules/.package-lock.json" -nt package-lock.json ] || npm ci --no-audit --no-fund
 npm run build
 
 echo "3/5 Building and installing the app ..."

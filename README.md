@@ -48,7 +48,8 @@ It uses ports 5264 (sync), 8264 (auth), 7264 (events) and 6264 (monograph).
 ## Files
 
 - App: `/Applications/NotesnookReminder.app`
-- Helper and data: `~/Library/Application Support/NotesnookReminder`
+- Data: `~/Library/Application Support/NotesnookReminder`
+- Sync helper: `~/.notesnook-reminder`
 
 ## Releases
 
