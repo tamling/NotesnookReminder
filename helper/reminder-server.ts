@@ -61,6 +61,10 @@ async function main() {
       .map(({ id, title }) => ({ id, title }))
       .sort((a, b) => a.title.localeCompare(b.title));
   const findNotebook = async () => pickNotebook(await listNotebooks(), chosen);
+  const addTag = async (note: string, title: string) => {
+    const tag = (await db.tags.find(title))?.id ?? (await db.tags.add({ title }));
+    if (tag) await db.relations.add({ type: "tag", id: tag }, { type: "note", id: note });
+  };
   const store: Store = {
     all: () => db.reminders.all.items() as unknown as ReturnType<Store["all"]>,
     get: (id) => db.reminders.reminder(id) as unknown as ReturnType<Store["get"]>,
@@ -106,15 +110,21 @@ async function main() {
       if (!notebook) throw new Error("The notebook no longer exists.");
       const id = await db.notes.add({ title, content: { type: "tiptap", data: "<p></p>" } });
       await db.notes.addToNotebook(notebook, id);
-      if (category) {
-        const tag = (await db.tags.find(category))?.id ?? (await db.tags.add({ title: category }));
-        if (tag) await db.relations.add({ type: "tag", id: tag }, { type: "note", id });
-      }
+      if (category) await addTag(id, category);
       return id;
     },
     writeNote: async (id, html) => {
       await db.notes.add({ id, content: { type: "tiptap", data: html } });
     },
+    renameNote: async (id, title) => {
+      await db.notes.add({ id, title });
+    },
+    replaceTag: async (id, from, to) => {
+      const old = from && (await db.tags.find(from));
+      if (old) await db.relations.unlink({ type: "tag", id: old.id }, { type: "note", id });
+      if (to) await addTag(id, to);
+    },
+    removeReminder: (id) => db.reminders.remove(id),
     link: (note, reminder) => db.relations.add({ type: "note", id: note }, { type: "reminder", id: reminder }),
     upcoming: (item) => getUpcomingReminderTime(item as unknown as Parameters<typeof getUpcomingReminderTime>[0]),
     sync: (reason) => syncer.sync(reason),

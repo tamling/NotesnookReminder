@@ -34,6 +34,14 @@ export function cleanCategory(input?: string): string {
   return (input ?? "").replace(/\s+/g, " ").trim().replace(/^[#\s]+/, "");
 }
 
+/** Replaces only the category line and keeps the rest of the description. */
+export function writeCategory(description: string | undefined, category: string): string {
+  const lines = (description ?? "").split(/\r?\n/);
+  if (readCategory(description)) lines.shift();
+  const rest = lines.join("\n");
+  return [category && `#${category}`, rest].filter(Boolean).join("\n");
+}
+
 export function toEntry(r: ReminderItem, upcoming: (r: ReminderItem) => number, now = Date.now()): Entry {
   const base = r.mode === "repeat" ? upcoming(r) : r.date;
   return {

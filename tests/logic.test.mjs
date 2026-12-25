@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newReminder, readCategory, toEntries } from "../build/reminder-logic.js";
+import { newReminder, readCategory, toEntries, writeCategory } from "../build/reminder-logic.js";
 import { isDone, markDone, pickNotebook } from "../build/reminder-notes.js";
 import { Session, describe } from "../build/reminder-session.js";
 
@@ -15,6 +15,8 @@ function fake({ offline = false, notebook = false } = {}) {
     notes: async () => notebook ? [...notes.values()].map((x) => ({ ...x, reminders: links.filter((l) => l[0] === x.id).map((l) => rows.get(l[1])) })) : undefined,
     addNote: async (title, category) => { const id = `note${notes.size + 1}`; notes.set(id, { id, title, category, dateEdited: 1, html: "" }); return id; },
     writeNote: async (id, html) => { notes.get(id).html = html; }, link: async (a, b) => { links.push([a, b]); },
+    renameNote: async (id, title) => { notes.get(id).title = title; }, replaceTag: async (id, from, to) => { notes.get(id).category = to; },
+    removeReminder: async (id) => { rows.delete(id); links.splice(links.findIndex((l) => l[1] === id), 1); },
     upcoming: () => 999 * MIN, lastSynced: async () => 0,
     sync: async () => { if (offline) throw new Error("offline"); }
   };
@@ -86,9 +88,9 @@ test("notebook: add, set time, snooze, complete, restore", async () => {
   const f = fake({ notebook: true }), later = Date.now() + 60 * MIN;
   let s = await f.run({ cmd: "add", title: "GRC", category: "Work" });
   assert.deepEqual([s.reminders.length, s.reminders[0].mode, s.reminders[0].category, s.reminders[0].note], [1, "none", "Work", true]);
-  s = await f.run({ cmd: "time", id: "note1", date: later });
+  s = await f.run({ cmd: "edit", id: "note1", date: later });
   assert.deepEqual([s.reminders.length, s.reminders[0].id, s.reminders[0].date], [1, "note1", later]);
-  s = await f.run({ cmd: "time", id: "note1", date: later + MIN }); assert.equal(f.rows.size, 1);
+  s = await f.run({ cmd: "edit", id: "note1", date: later + MIN }); assert.equal(f.rows.size, 1);
   s = await f.run({ cmd: "snooze", id: "note1", until: later + 9 * MIN }); assert.equal(s.reminders[0].date, later + 9 * MIN);
   s = await f.run({ cmd: "done", id: "note1", done: true });
   assert.equal(s.reminders[0].done, true); assert.equal(f.rows.get("r1").disabled, true);
@@ -110,4 +112,22 @@ test("choosing the notebook", async () => {
   const f = fake(); const s = await f.run({ cmd: "notebook", id: "nb2" });
   assert.deepEqual([s.notebook, s.notebooks.length], ["nb2", 2]);
   await f.run({ cmd: "notebook", id: "x" }); assert.equal(f.sent.at(-2).type, "error"); assert.equal(f.sent.at(-1).notebook, "nb2");
+});
+test("editing a note", async () => {
+  const f = fake({ notebook: true }), later = Date.now() + 60 * MIN;
+  await f.run({ cmd: "add", title: "Old", category: "A", date: later });
+  let s = await f.run({ cmd: "edit", id: "note1", title: " New  title ", category: "B" });
+  assert.deepEqual([s.reminders[0].title, s.reminders[0].category, s.reminders[0].date], ["New title", "B", later]);
+  assert.equal(f.rows.get("r1").title, "New title");
+  s = await f.run({ cmd: "edit", id: "note1", date: null }); assert.equal(s.reminders[0].mode, "none"); assert.equal(f.rows.size, 0);
+  await f.run({ cmd: "edit", id: "note1", title: "  " }); assert.equal(f.notes.get("note1").title, "New title");
+});
+test("editing a reminder keeps its description", async () => {
+  const f = fake(), later = Date.now() + 60 * MIN;
+  f.rows.set("x", { id: "x", title: "t", description: "#Old\nRoom 3", date: MIN, snoozeUntil: 2 * MIN, mode: "once", dateModified: 1 });
+  const s = await f.run({ cmd: "edit", id: "x", title: "u", category: "New", date: later });
+  assert.deepEqual([s.reminders[0].title, s.reminders[0].category, s.reminders[0].date], ["u", "New", later]);
+  assert.equal(f.rows.get("x").description, "#New\nRoom 3");
+  assert.equal(writeCategory("Room 3", ""), "Room 3"); assert.equal(writeCategory("#A", ""), ""); assert.equal(writeCategory(undefined, "B"), "#B");
+  await f.run({ cmd: "edit", id: "gone", title: "u" }); assert.equal(f.sent.at(-2).type, "error");
 });

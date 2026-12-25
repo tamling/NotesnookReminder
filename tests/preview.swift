@@ -15,7 +15,7 @@ func render(_ name: String, _ count: Int, setup: (Model) -> Void = { _ in }) {
     model.receive(try! JSONSerialization.data(withJSONObject: ["type": "state", "reminders": items, "syncing": false, "syncError": "", "lastSynced": 0]))
     model.light = AlertLight(color: .green, text: "Notifications on, 3 scheduled")
     setup(model)
-    let controller = NSHostingController(rootView: ListView(model: model))
+    let controller = NSHostingController(rootView: ListView(model: model, editing: name == "edit" ? "1" : nil))
     controller.sizingOptions = .preferredContentSize
     let window = NSWindow(contentViewController: controller)
     window.makeKeyAndOrderFront(nil)
@@ -34,4 +34,5 @@ MainActor.assumeIsolated {
     render("one", 1) { $0.light = AlertLight(color: .red, text: "Notifications not allowed"); $0.syncError = "fetch failed (EHOSTUNREACH)" }
     render("some", 5)
     render("many", 40)
+    render("edit", 5)
 }

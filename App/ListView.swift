@@ -25,8 +25,11 @@ struct ListView: View {
     @State private var category = ""
     @State private var date = ListView.nextHour()
     @State private var withTime = true
-    @State private var editing: String?
-    @State private var newTime = ListView.nextHour()
+    @State var editing: String?
+    @State private var draftTitle = ""
+    @State private var draftCategory = ""
+    @State private var draftHasTime = false
+    @State private var draftTime = ListView.nextHour()
     @State private var filter = ""
     @State private var showDone = false
     @State private var listHeight: CGFloat = 60
@@ -120,25 +123,69 @@ struct ListView: View {
                 .buttonStyle(.plain).help(e.done ? "Restore" : "Mark as done")
             }
             Text(e.title).lineLimit(2).strikethrough(e.done)
+                .onTapGesture { if !e.done { toggleEditor(e) } }.help(e.done ? "" : "Click to edit")
             Spacer(minLength: 8)
             if !e.category.isEmpty { Text(e.category).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            if e.note && !e.done {
-                Button { editing = editing == e.id ? nil : e.id; newTime = ListView.nextHour() } label: {
-                    if e.hasTime { Text(when(e)).font(.caption).monospacedDigit() } else { Image(systemName: "clock") }
-                }
-                .buttonStyle(.plain).foregroundStyle(.secondary).fixedSize().help("Set a time")
+            if e.done {
+                time(e)
             } else {
-                Text(when(e)).font(.caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                Button { toggleEditor(e) } label: { if when(e).isEmpty { Image(systemName: "clock") } else { time(e) } }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).fixedSize().help("Click to edit")
             }
         }
-        if editing == e.id {
+        if editing == e.id { editor(e) }
+    }
+
+    private func time(_ e: Entry) -> some View {
+        Text(when(e)).font(.caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+    }
+
+    private func toggleEditor(_ e: Entry) {
+        if editing == e.id { editing = nil; return }
+        draftTitle = e.title
+        draftCategory = e.category
+        draftHasTime = e.hasTime
+        draftTime = e.hasTime ? e.due : ListView.nextHour()
+        editing = e.id
+    }
+
+    private func editor(_ e: Entry) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Title", text: $draftTitle).onSubmit { save(e) }
+            if e.canEditTime {
+                HStack(spacing: 8) {
+                    // A reminder without a note always needs a time.
+                    if e.note { Toggle("", isOn: $draftHasTime).labelsHidden().toggleStyle(.checkbox).help("With or without a time") }
+                    DatePicker("", selection: $draftTime, displayedComponents: [.date, .hourAndMinute]).labelsHidden().fixedSize()
+                        .disabled(!draftHasTime)
+                }
+            }
             HStack(spacing: 8) {
-                DatePicker("", selection: $newTime, displayedComponents: [.date, .hourAndMinute]).labelsHidden().fixedSize()
-                Button("Set") { model.setTime(e, ListView.wholeMinute(newTime)); editing = nil }.disabled(newTime <= model.now)
+                CategoryField(text: $draftCategory, known: model.categories).onSubmit { save(e) }
                 Button("Cancel") { editing = nil }
+                Button("Save") { save(e) }.disabled(!canSave(e))
             }
-            .controlSize(.small).padding(.leading, 22)
         }
+        .textFieldStyle(.roundedBorder).controlSize(.small).padding(.leading, 22).padding(.bottom, 4)
+    }
+
+    private func timeChange(_ e: Entry) -> Model.TimeChange {
+        if !e.canEditTime { return .keep }
+        if !draftHasTime { return e.hasTime ? .remove : .keep }
+        let minute = ListView.wholeMinute(draftTime)
+        return e.hasTime && minute == ListView.wholeMinute(e.due) ? .keep : .set(minute)
+    }
+
+    private func canSave(_ e: Entry) -> Bool {
+        if draftTitle.trimmingCharacters(in: .whitespaces).isEmpty { return false }
+        if case .set(let date) = timeChange(e) { return date > model.now }
+        return true
+    }
+
+    private func save(_ e: Entry) {
+        guard canSave(e) else { return }
+        model.edit(e, title: draftTitle, category: draftCategory, time: timeChange(e))
+        editing = nil
     }
 
     private var pomodoro: some View {

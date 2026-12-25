@@ -97,8 +97,16 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         if let date = date { command["date"] = date.timeIntervalSince1970 * 1000 }
         send(command)
     }
-    func setTime(_ entry: Entry, _ date: Date) {
-        send(["cmd": "time", "id": entry.id, "date": date.timeIntervalSince1970 * 1000])
+    enum TimeChange { case keep, remove, set(Date) }
+
+    func edit(_ entry: Entry, title: String, category: String, time: TimeChange) {
+        var command: [String: Any] = ["cmd": "edit", "id": entry.id, "title": title, "category": category]
+        switch time {
+        case .keep: break
+        case .remove: command["date"] = NSNull()
+        case .set(let date): command["date"] = date.timeIntervalSince1970 * 1000
+        }
+        send(command)
     }
     func setDone(_ entry: Entry, _ value: Bool) {
         if !value { ringer.skip(entry); saveSeen() }

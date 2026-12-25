@@ -13,6 +13,8 @@ struct Entry: Decodable, Identifiable, Equatable {
     var due: Date { Date(timeIntervalSince1970: date / 1000) }
     var repeats: Bool { mode == "repeat" }
     var hasTime: Bool { mode != "permanent" && mode != "none" }
+    /// The schedule of recurring reminders is managed in Notesnook.
+    var canEditTime: Bool { mode == "once" || (note && mode == "none") }
     /// A recurring reminder has no end. A note can be completed anyway.
     var canComplete: Bool { note || !repeats }
 }

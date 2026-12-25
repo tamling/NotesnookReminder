@@ -1,6 +1,6 @@
 // Handles commands from the app. Writes locally first and syncs afterwards
 // in the background, so adding and completing also work offline.
-import { cleanCategory, cleanTitle, newReminder, toEntries, type ReminderItem } from "./reminder-logic.js";
+import { cleanCategory, cleanTitle, newReminder, readCategory, toEntries, writeCategory, type ReminderItem } from "./reminder-logic.js";
 import { currentReminder, markDone, noteEntry, NO_NOTEBOOK, type NotebookItem, type NoteItem } from "./reminder-notes.js";
 
 export type Store = {
@@ -16,6 +16,10 @@ export type Store = {
   addNote(title: string, category: string): Promise<string>;
   writeNote(id: string, html: string): Promise<void>;
   link(noteId: string, reminderId: string): Promise<void>;
+  renameNote(id: string, title: string): Promise<void>;
+  /** Swaps one tag of the note and leaves the others alone. */
+  replaceTag(noteId: string, from: string, to: string): Promise<void>;
+  removeReminder(id: string): Promise<void>;
   sync(reason: string): Promise<void>;
   lastSynced(): Promise<number>;
 };
@@ -85,6 +89,41 @@ export class Session {
     if (reminder) await this.store.link(id, await this.store.save(reminder));
   }
 
+  /** Fields that are left out stay as they are. A date of null removes the time of a note. */
+  private async edit(command: Command) {
+    const title = command.title === undefined ? undefined : cleanTitle(command.title);
+    const category = typeof command.category === "string" ? cleanCategory(command.category) : undefined;
+    const date = typeof command.date === "number" ? newReminder({ title: "x", date: command.date }).date : undefined;
+    const note = await this.note(command.id);
+    if (!note) {
+      const item = await this.store.get(String(command.id));
+      if (!item) throw new Error("This reminder no longer exists.");
+      const change: Partial<ReminderItem> & Record<string, unknown> = { id: item.id };
+      if (title !== undefined) change.title = title;
+      if (category !== undefined && category !== readCategory(item.description))
+        change.description = writeCategory(item.description, category);
+      if (date !== undefined && item.mode === "once") Object.assign(change, { date, snoozeUntil: 0 });
+      await this.store.save(change);
+      return;
+    }
+    const current = currentReminder(note.reminders, (r) => this.store.upcoming(r));
+    if (title !== undefined && title !== note.title) {
+      await this.store.renameNote(note.id, title);
+      // The iPhone shows the title of the reminder, so keep both the same.
+      if (current?.title === note.title) await this.store.save({ id: current.id, title });
+    }
+    if (category !== undefined && category !== note.category) await this.store.replaceTag(note.id, note.category, category);
+    if (date !== undefined) {
+      if (current?.mode === "once") {
+        await this.store.save({ id: current.id, date, snoozeUntil: 0 });
+      } else {
+        await this.store.link(note.id, await this.store.save(newReminder({ title: title ?? note.title, date })));
+      }
+    } else if (command.date === null && current?.mode === "once") {
+      await this.store.removeReminder(current.id);
+    }
+  }
+
   private async completeNote(note: NoteItem, done: boolean) {
     if (note.html === undefined) throw new Error("This note is locked or has a sync conflict. Change it in Notesnook.");
     await this.store.writeNote(note.id, markDone(note.html, done));
@@ -123,18 +162,9 @@ export class Session {
           await this.store.save({ id: item.id, disabled: command.done === true });
           break;
         }
-        case "time": {
-          const note = await this.note(command.id);
-          if (!note) throw new Error("This note no longer exists.");
-          const { title, date, mode, priority } = newReminder({ title: note.title, date: command.date });
-          const current = currentReminder(note.reminders, (r) => this.store.upcoming(r));
-          if (current?.mode === "once") {
-            await this.store.save({ id: current.id, date, snoozeUntil: 0, disabled: false });
-          } else {
-            await this.store.link(note.id, await this.store.save({ title, date, mode, priority, disabled: false }));
-          }
+        case "edit":
+          await this.edit(command);
           break;
-        }
         case "snooze": {
           const note = await this.note(command.id);
           const item = note
