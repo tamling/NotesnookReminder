@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test
+        run: bash tests/run.sh
+
+      # Every push gets a release. If the version was not raised by hand, raise the minor number.
+      - name: Set version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
+          while gh release view "v$VERSION" >/dev/null 2>&1; do
+            VERSION="${VERSION%%.*}.$(( ${VERSION##*.} + 1 ))"
+          done
+          DATE="$(TZ=Europe/Oslo date +%Y.%m.%d)"
+          plutil -replace CFBundleShortVersionString -string "$VERSION" App/Info.plist
+          plutil -replace CFBundleVersion -string "$DATE" App/Info.plist
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "DATE=$DATE" >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: |
+          bash install.sh --build-only "$RUNNER_TEMP"
+          codesign --force --sign - "$RUNNER_TEMP/NotesnookReminder.app"
+
+      - name: Preview
+        run: |
+          bash tests/preview.sh "$RUNNER_TEMP/preview"
+          cp "$RUNNER_TEMP"/preview/*.png . && git add -f ./*.png
+          TREE="$(git write-tree)"; git reset -q; rm ./*.png
+          git -c user.name=preview -c user.email=preview@example.com commit-tree "$TREE" -m preview > /tmp/c
+          git push -f origin "$(cat /tmp/c):refs/preview/latest"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qam "Release v$VERSION"
+            git push origin HEAD:main
+          fi
+          git archive --format=zip --prefix=NotesnookReminder/ -o NotesnookReminder.zip HEAD
+          gh release create "v$VERSION" NotesnookReminder.zip install.sh --target "$(git rev-parse HEAD)" --title "$VERSION ($DATE)" --generate-notes
