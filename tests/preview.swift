@@ -8,8 +8,9 @@ func render(_ name: String, _ count: Int, setup: (Model) -> Void = { _ in }) {
     let items = (0..<count).map { i -> [String: Any] in
         let t = titles[i % titles.count]
         return ["id": "\(i)", "title": t.0, "category": t.1, "date": (Date().timeIntervalSince1970 + t.2 * 60) * 1000,
-                "mode": "once", "done": false, "doneAt": 0]
-    }
+                "mode": "once", "done": false, "doneAt": 0, "note": true]
+    } + (0..<min(count, 3)).map { ["id": "n\($0)", "title": ["GRC next semester", "Agreed dates", "Call the bank"][$0], "category": "",
+        "date": 0, "mode": "none", "done": false, "doneAt": 0, "note": true] }
     let model = Model()
     model.receive(try! JSONSerialization.data(withJSONObject: ["type": "state", "reminders": items, "syncing": false, "syncError": "", "lastSynced": 0]))
     model.light = AlertLight(color: .green, text: "Notifications on, 3 scheduled")

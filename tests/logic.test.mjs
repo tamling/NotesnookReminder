@@ -1,19 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newReminder, readCategory, toEntries } from "../build/reminder-logic.js";
+import { isDone, markDone } from "../build/reminder-notes.js";
 import { Session, describe } from "../build/reminder-session.js";
 
 const MIN = 60_000;
-function fake({ offline = false } = {}) {
+function fake({ offline = false, notebook = false } = {}) {
+  const notes = new Map(), links = [];
   const rows = new Map(); const sent = []; let n = 0;
   const store = {
     all: async () => [...rows.values()], get: async (id) => rows.get(id),
-    save: async (i) => { const id = i.id ?? `r${++n}`; rows.set(id, { ...rows.get(id), ...i, id, dateModified: 5 }); },
+    save: async (i) => { const id = i.id ?? `r${++n}`; rows.set(id, { ...rows.get(id), ...i, id, dateModified: 5 }); return id; },
+    notes: async () => notebook ? [...notes.values()].map((x) => ({ ...x, reminders: links.filter((l) => l[0] === x.id).map((l) => rows.get(l[1])) })) : undefined,
+    addNote: async (title, category) => { const id = `note${notes.size + 1}`; notes.set(id, { id, title, category, dateEdited: 1, html: "" }); return id; },
+    writeNote: async (id, html) => { notes.get(id).html = html; }, link: async (a, b) => { links.push([a, b]); },
     upcoming: () => 999 * MIN, lastSynced: async () => 0,
     sync: async () => { if (offline) throw new Error("offline"); }
   };
   const s = new Session(store, (m) => sent.push(m));
-  return { rows, sent, run: async (c) => { await Promise.all(await s.handle(c)); return sent.at(-1); } };
+  return { rows, notes, sent, run: async (c) => { await Promise.all(await s.handle(c)); return sent.at(-1); } };
 }
 
 test("category survives a round trip", () => {
@@ -66,4 +71,34 @@ test("snoozing keeps the original date and category", async () => {
 test("network errors name their cause", () => {
   assert.equal(describe(new TypeError("fetch failed", { cause: { code: "EHOSTUNREACH" } })), "fetch failed (EHOSTUNREACH)");
   assert.equal(describe(new Error("x")), "x"); assert.equal(describe("y"), "y");
+});
+test("Done line: added and removed without touching the note", () => {
+  const html = '<p data-block-id="a">Hi &amp; bye</p><ul class="simple-checklist"><li class="simple-checklist--item"><p>own item</p></li></ul>';
+  const done = markDone(html, true);
+  assert.ok(isDone(done)); assert.ok(done.endsWith(html)); assert.equal(markDone(done, false), html); assert.equal(markDone(done, true), done);
+  assert.equal(isDone(html), false); assert.equal(isDone(undefined), false); assert.equal(markDone("", false), "<p></p>");
+  const edited = '<ul data-block-id="x" class="simple-checklist"><li class="checked simple-checklist--item"><p data-block-id="y" data-spacing="double">Done</p></li></ul><p>z</p>';
+  assert.ok(isDone(edited)); assert.equal(markDone(edited, false), "<p>z</p>"); assert.equal(isDone(edited.replace("checked ", "")), false);
+  assert.equal(isDone('<ul class="simple-checklist"><li class="checked simple-checklist--item"><p>Done soon</p></li></ul>'), false);
+});
+test("notebook: add, set time, snooze, complete, restore", async () => {
+  const f = fake({ notebook: true }), later = Date.now() + 60 * MIN;
+  let s = await f.run({ cmd: "add", title: "GRC", category: "Work" });
+  assert.deepEqual([s.reminders.length, s.reminders[0].mode, s.reminders[0].category, s.reminders[0].note], [1, "none", "Work", true]);
+  s = await f.run({ cmd: "time", id: "note1", date: later });
+  assert.deepEqual([s.reminders.length, s.reminders[0].id, s.reminders[0].date], [1, "note1", later]);
+  s = await f.run({ cmd: "time", id: "note1", date: later + MIN }); assert.equal(f.rows.size, 1);
+  s = await f.run({ cmd: "snooze", id: "note1", until: later + 9 * MIN }); assert.equal(s.reminders[0].date, later + 9 * MIN);
+  s = await f.run({ cmd: "done", id: "note1", done: true });
+  assert.equal(s.reminders[0].done, true); assert.equal(f.rows.get("r1").disabled, true);
+  s = await f.run({ cmd: "done", id: "note1", done: false });
+  assert.equal(s.reminders[0].done, false); assert.equal(f.rows.get("r1").disabled, false);
+  s = await f.run({ cmd: "add", title: "Timer", date: later, timer: true });
+  assert.equal(f.notes.size, 1); assert.equal(s.reminders.length, 2);
+  await f.run({ cmd: "add", title: "x", date: "bad" }); assert.equal(f.notes.size, 1);
+});
+test("locked notes stay untouched", async () => {
+  const f = fake({ notebook: true }); f.notes.set("l", { id: "l", title: "t", category: "", dateEdited: 1, html: undefined });
+  await f.run({ cmd: "done", id: "l", done: true });
+  assert.equal(f.sent.at(-2).type, "error"); assert.equal(f.notes.get("l").html, undefined);
 });

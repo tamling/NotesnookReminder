@@ -24,6 +24,9 @@ struct ListView: View {
     @State private var title = ""
     @State private var category = ""
     @State private var date = ListView.nextHour()
+    @State private var withTime = true
+    @State private var editing: String?
+    @State private var newTime = ListView.nextHour()
     @State private var filter = ""
     @State private var showDone = false
     @State private var listHeight: CGFloat = 60
@@ -66,7 +69,9 @@ struct ListView: View {
         VStack(spacing: 6) {
             TextField("New reminder …", text: $title).onSubmit(add)
             HStack(spacing: 8) {
+                Toggle("", isOn: $withTime).labelsHidden().toggleStyle(.checkbox).help("With or without a time")
                 DatePicker("", selection: $date, displayedComponents: [.date, .hourAndMinute]).labelsHidden().fixedSize()
+                    .disabled(!withTime)
                 CategoryField(text: $category, known: model.categories).onSubmit(add)
                 Button(action: add) { Image(systemName: "plus") }.disabled(cleanTitle.isEmpty).help("Add reminder")
             }
@@ -103,9 +108,10 @@ struct ListView: View {
         .frame(height: min(max(listHeight, 24), 340)) // As tall as its content, then it scrolls.
     }
 
+    @ViewBuilder
     private func row(_ e: Entry) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if e.repeats {
+            if !e.canComplete {
                 Image(systemName: "repeat").foregroundStyle(.secondary).help("Recurring, manage it in Notesnook")
             } else {
                 Button { model.setDone(e, !e.done) } label: {
@@ -116,7 +122,22 @@ struct ListView: View {
             Text(e.title).lineLimit(2).strikethrough(e.done)
             Spacer(minLength: 8)
             if !e.category.isEmpty { Text(e.category).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            Text(when(e)).font(.caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            if e.note && !e.done {
+                Button { editing = editing == e.id ? nil : e.id; newTime = ListView.nextHour() } label: {
+                    if e.hasTime { Text(when(e)).font(.caption).monospacedDigit() } else { Image(systemName: "clock") }
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary).fixedSize().help("Set a time")
+            } else {
+                Text(when(e)).font(.caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            }
+        }
+        if editing == e.id {
+            HStack(spacing: 8) {
+                DatePicker("", selection: $newTime, displayedComponents: [.date, .hourAndMinute]).labelsHidden().fixedSize()
+                Button("Set") { model.setTime(e, ListView.wholeMinute(newTime)); editing = nil }.disabled(newTime <= model.now)
+                Button("Cancel") { editing = nil }
+            }
+            .controlSize(.small).padding(.leading, 22)
         }
     }
 
@@ -189,21 +210,22 @@ struct ListView: View {
 
     private func add() {
         guard !cleanTitle.isEmpty else { return }
-        guard date > Date() else { model.notice = "That time is in the past."; return }
+        guard !withTime || date > Date() else { model.notice = "That time is in the past."; return }
         model.notice = ""
-        let exact = Calendar.current.dateInterval(of: .minute, for: date)?.start ?? date
-        model.add(title: cleanTitle, date: exact, category: category)
+        model.add(title: cleanTitle, date: withTime ? ListView.wholeMinute(date) : nil, category: category)
         title = ""
         date = ListView.nextHour()
     }
 
     private func when(_ e: Entry) -> String {
-        if !e.hasTime { return "ongoing" }
+        if !e.hasTime { return e.mode == "permanent" ? "ongoing" : "" }
         let left = e.due.timeIntervalSince(model.now)
         if !e.done && left > 0 && left < 3600 { return "in \(Int((left / 60).rounded(.up))) min" }
         if Calendar.current.isDate(e.due, inSameDayAs: model.now) { return e.due.formatted(date: .omitted, time: .shortened) }
         return e.due.formatted(.dateTime.day().month(.abbreviated)) + ", " + e.due.formatted(date: .omitted, time: .shortened)
     }
+
+    static func wholeMinute(_ date: Date) -> Date { Calendar.current.dateInterval(of: .minute, for: date)?.start ?? date }
 
     static func nextHour() -> Date {
         let later = Date().addingTimeInterval(3600)

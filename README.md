@@ -35,6 +35,14 @@ It uses ports 5264 (sync), 8264 (auth), 7264 (events) and 6264 (monograph).
 
 ## Data format in Notesnook
 
+Notes in the notebook `REMINDER` are tasks:
+
+- Time: a Notesnook reminder linked to the note
+- Category: the first tag of the note
+- Done: a checked line "Done" at the top of the note. The rest of the note is not changed.
+
+Reminders without a note, such as timers from the rope, are listed too:
+
 - Category: `#Name` alone on the first line of the description
 - Done: the reminder is disabled
 

@@ -13,7 +13,7 @@ final class TimerPanel: NSObject, NSWindowDelegate {
         let draft = TimerDraft()
         commit = {
             let title = draft.title.trimmingCharacters(in: .whitespaces)
-            model.add(title: title.isEmpty ? "Timer \(Rope.label(minutes))" : title, date: end, category: draft.category)
+            model.add(title: title.isEmpty ? "Timer \(Rope.label(minutes))" : title, date: end, category: draft.category, timer: true)
         }
         let view = TimerForm(draft: draft, end: end, categories: model.categories,
                              save: { [weak self] in self?.close(save: true) },

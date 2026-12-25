@@ -10,6 +10,8 @@ import { APP_DIR, ensureAppDir } from "./paths.js";
 import { acquireProfileLock } from "./profile-lock.js";
 import { SerialQueue } from "./serial-queue.js";
 import { NotesnookSync } from "./sync.js";
+import type { ReminderItem } from "./reminder-logic.js";
+import { NOTEBOOK } from "./reminder-notes.js";
 import { Session, type Command, type Store } from "./reminder-session.js";
 
 const SYNC_EVERY_MS = 2 * 60_000;
@@ -52,10 +54,56 @@ async function main() {
   }
 
   const syncer = new NotesnookSync(db, true);
+  const findNotebook = async () =>
+    (await db.notebooks.all.items()).find((n) => n.title.trim().toUpperCase() === NOTEBOOK)?.id;
   const store: Store = {
     all: () => db.reminders.all.items() as unknown as ReturnType<Store["all"]>,
     get: (id) => db.reminders.reminder(id) as unknown as ReturnType<Store["get"]>,
-    save: (item) => db.reminders.add(item as unknown as Parameters<typeof db.reminders.add>[0]),
+    save: async (item) => {
+      const id = await db.reminders.add(item as unknown as Parameters<typeof db.reminders.add>[0]);
+      if (!id) throw new Error("The reminder could not be saved.");
+      return id;
+    },
+    notes: async () => {
+      const notebook = await findNotebook();
+      if (!notebook) return undefined;
+      const notes = await db.relations.from({ type: "notebook", id: notebook }, "note").resolve();
+      return Promise.all(
+        notes
+          .filter((n) => (n.type as string) === "note" && !n.archived)
+          .map(async (n) => {
+            const [content, tags, reminders] = await Promise.all([
+              db.content.findByNoteId(n.id),
+              db.relations.to({ type: "note", id: n.id }, "tag").resolve(),
+              db.relations.from({ type: "note", id: n.id }, "reminder").resolve()
+            ]);
+            const blocked = content && (content.locked || content.conflicted || typeof content.data !== "string");
+            return {
+              id: n.id,
+              title: n.title,
+              category: tags[0]?.title ?? "",
+              dateEdited: n.dateEdited,
+              html: blocked ? undefined : ((content?.data as string | undefined) ?? ""),
+              reminders: reminders as unknown as ReminderItem[]
+            };
+          })
+      );
+    },
+    addNote: async (title, category) => {
+      const notebook = await findNotebook();
+      if (!notebook) throw new Error(`The notebook ${NOTEBOOK} no longer exists.`);
+      const id = await db.notes.add({ title, content: { type: "tiptap", data: "<p></p>" } });
+      await db.notes.addToNotebook(notebook, id);
+      if (category) {
+        const tag = (await db.tags.find(category))?.id ?? (await db.tags.add({ title: category }));
+        if (tag) await db.relations.add({ type: "tag", id: tag }, { type: "note", id });
+      }
+      return id;
+    },
+    writeNote: async (id, html) => {
+      await db.notes.add({ id, content: { type: "tiptap", data: html } });
+    },
+    link: (note, reminder) => db.relations.add({ type: "note", id: note }, { type: "reminder", id: reminder }),
     upcoming: (item) => getUpcomingReminderTime(item as unknown as Parameters<typeof getUpcomingReminderTime>[0]),
     sync: (reason) => syncer.sync(reason),
     lastSynced: () => db.lastSynced()

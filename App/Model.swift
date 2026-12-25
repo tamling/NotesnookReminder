@@ -43,7 +43,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
     var done: [Entry] { entries.filter { $0.done }.sorted { $0.doneAt > $1.doneAt } }
     var categories: [String] { Set(entries.map(\.category)).subtracting([""]).sorted() }
     /// Recurring reminders do not count because they cannot be marked as done.
-    var dueCount: Int { active.filter { !$0.repeats && DaySection.of($0, now: now) != .later }.count }
+    var dueCount: Int { active.filter { $0.canComplete && [.overdue, .today].contains(DaySection.of($0, now: now)) }.count }
 
     func launch() {
         center.delegate = self
@@ -88,8 +88,13 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
 
     // MARK: Reminders
 
-    func add(title: String, date: Date, category: String) {
-        send(["cmd": "add", "title": title, "date": date.timeIntervalSince1970 * 1000, "category": category])
+    func add(title: String, date: Date?, category: String, timer: Bool = false) {
+        var command: [String: Any] = ["cmd": "add", "title": title, "category": category, "timer": timer]
+        if let date = date { command["date"] = date.timeIntervalSince1970 * 1000 }
+        send(command)
+    }
+    func setTime(_ entry: Entry, _ date: Date) {
+        send(["cmd": "time", "id": entry.id, "date": date.timeIntervalSince1970 * 1000])
     }
     func setDone(_ entry: Entry, _ value: Bool) {
         if !value { ringer.skip(entry); saveSeen() }
@@ -199,7 +204,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
 
     private nonisolated static func notify(_ center: UNUserNotificationCenter, entry: Entry, at date: Date) {
         notify(center, id: requestID(entry), title: entry.title, body: entry.category, at: date,
-               actions: entry.repeats ? "series" : "once", reminder: entry.id)
+               actions: entry.canComplete ? "once" : "series", reminder: entry.id)
     }
 
     private nonisolated static func notify(_ center: UNUserNotificationCenter, id: String, title: String, body: String, at date: Date,

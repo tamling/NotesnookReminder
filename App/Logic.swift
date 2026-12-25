@@ -8,17 +8,20 @@ struct Entry: Decodable, Identifiable, Equatable {
     let mode: String
     let done: Bool
     let doneAt: Double
+    let note: Bool
 
     var due: Date { Date(timeIntervalSince1970: date / 1000) }
     var repeats: Bool { mode == "repeat" }
-    var hasTime: Bool { mode != "permanent" }
+    var hasTime: Bool { mode != "permanent" && mode != "none" }
+    /// A recurring reminder has no end. A note can be completed anyway.
+    var canComplete: Bool { note || !repeats }
 }
 
 enum DaySection: String, CaseIterable {
-    case overdue = "Overdue", today = "Today", later = "Later"
+    case overdue = "Overdue", today = "Today", later = "Later", undated = "No date"
 
     static func of(_ e: Entry, now: Date, calendar: Calendar = .current) -> DaySection {
-        if !e.hasTime { return .later }
+        if !e.hasTime { return .undated }
         if e.due <= now { return .overdue }
         return calendar.isDate(e.due, inSameDayAs: now) ? .today : .later
     }

@@ -16,9 +16,12 @@ export type Entry = {
   title: string;
   category: string;
   date: number;
-  mode: ReminderItem["mode"];
+  /** "none": a task without a time. */
+  mode: ReminderItem["mode"] | "none";
   done: boolean;
   doneAt: number;
+  /** A note in the notebook, not a reminder of its own. */
+  note: boolean;
 };
 
 /** The category is stored as "#Name" alone on the first line of the description. */
@@ -41,7 +44,8 @@ export function toEntry(r: ReminderItem, upcoming: (r: ReminderItem) => number, 
     date: r.snoozeUntil && r.snoozeUntil > (r.mode === "repeat" ? now : base) ? r.snoozeUntil : base,
     mode: r.mode,
     done: !!r.disabled,
-    doneAt: r.disabled ? r.dateModified : 0
+    doneAt: r.disabled ? r.dateModified : 0,
+    note: false
   };
 }
 
@@ -53,9 +57,14 @@ export function toEntries(items: ReminderItem[], upcoming: (r: ReminderItem) => 
     .sort((a, b) => a.date - b.date);
 }
 
-export function newReminder(input: { title?: unknown; date?: unknown; category?: unknown }) {
-  const title = typeof input.title === "string" ? input.title.replace(/\s+/g, " ").trim() : "";
+export function cleanTitle(input: unknown): string {
+  const title = typeof input === "string" ? input.replace(/\s+/g, " ").trim() : "";
   if (!title) throw new Error("The title is missing.");
+  return title;
+}
+
+export function newReminder(input: { title?: unknown; date?: unknown; category?: unknown }) {
+  const title = cleanTitle(input.title);
   if (typeof input.date !== "number" || !Number.isFinite(input.date) || input.date <= 0)
     throw new Error("The time is missing.");
   const category = cleanCategory(typeof input.category === "string" ? input.category : "");
