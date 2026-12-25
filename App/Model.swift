@@ -164,7 +164,14 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
     }
 
     func openAlertSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) }
+        // Not asked yet: show the system prompt. Otherwise only System Settings can change it.
+        center.requestAuthorization(options: [.alert, .sound]) { allowed, _ in
+            DispatchQueue.main.async { [weak self] in
+                self?.checkAlerts()
+                let page = "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=no.timoamling.notesnookreminder"
+                if !allowed || self?.light?.color == .yellow, let url = URL(string: page) { NSWorkspace.shared.open(url) }
+            }
+        }
     }
 
     private var planned: [Entry] {

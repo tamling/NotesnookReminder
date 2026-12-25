@@ -12,6 +12,14 @@ export type Store = {
 };
 export type Command = { cmd?: unknown; [key: string]: unknown };
 
+/** "fetch failed" alone says nothing, so add the network error behind it. */
+export function describe(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = e.cause as { code?: string; message?: string } | undefined;
+  const detail = cause?.code ?? cause?.message;
+  return detail && !e.message.includes(detail) ? `${e.message} (${detail})` : e.message;
+}
+
 export class Session {
   private syncing = 0;
   private syncError = "";
@@ -35,7 +43,7 @@ export class Session {
       await this.store.sync(reason);
       this.syncError = "";
     } catch (e) {
-      this.syncError = e instanceof Error ? e.message : String(e);
+      this.syncError = describe(e);
     } finally {
       this.syncing--;
     }

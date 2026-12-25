@@ -13,6 +13,11 @@ struct CategoryField: View {
     }
 }
 
+private struct HeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 @MainActor
 struct ListView: View {
     @ObservedObject var model: Model
@@ -21,6 +26,7 @@ struct ListView: View {
     @State private var date = ListView.nextHour()
     @State private var filter = ""
     @State private var showDone = false
+    @State private var listHeight: CGFloat = 60
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -35,6 +41,7 @@ struct ListView: View {
             Divider()
             pomodoro
             Divider()
+            if !model.syncError.isEmpty { syncProblem }
             if let light = model.light { alertStatus(light) }
             footer
         }
@@ -58,8 +65,8 @@ struct ListView: View {
     private var form: some View {
         VStack(spacing: 6) {
             TextField("New reminder …", text: $title).onSubmit(add)
-            HStack {
-                DatePicker("", selection: $date, displayedComponents: [.date, .hourAndMinute]).labelsHidden()
+            HStack(spacing: 8) {
+                DatePicker("", selection: $date, displayedComponents: [.date, .hourAndMinute]).labelsHidden().fixedSize()
                 CategoryField(text: $category, known: model.categories).onSubmit(add)
                 Button(action: add) { Image(systemName: "plus") }.disabled(cleanTitle.isEmpty).help("Add reminder")
             }
@@ -73,12 +80,12 @@ struct ListView: View {
     private var list: some View {
         let shown = (showDone ? model.done : model.active).filter { filter.isEmpty || $0.category == filter }
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 if shown.isEmpty {
                     Text(showDone ? "Nothing done yet" : "Nothing open").foregroundStyle(.secondary).padding(.vertical, 20)
                         .frame(maxWidth: .infinity)
                 } else if showDone {
-                    ForEach(shown) { row($0) }
+                    ForEach(shown.prefix(100)) { row($0) }
                 } else {
                     ForEach(DaySection.allCases, id: \.self) { section in
                         let part = shown.filter { DaySection.of($0, now: model.now) == section }
@@ -90,12 +97,14 @@ struct ListView: View {
                     }
                 }
             }
+            .background(GeometryReader { Color.clear.preference(key: HeightKey.self, value: $0.size.height) })
         }
-        .frame(height: 260)
+        .onPreferenceChange(HeightKey.self) { listHeight = $0 }
+        .frame(height: min(max(listHeight, 24), 340)) // As tall as its content, then it scrolls.
     }
 
     private func row(_ e: Entry) -> some View {
-        HStack {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             if e.repeats {
                 Image(systemName: "repeat").foregroundStyle(.secondary).help("Recurring, manage it in Notesnook")
             } else {
@@ -105,9 +114,9 @@ struct ListView: View {
                 .buttonStyle(.plain).help(e.done ? "Restore" : "Mark as done")
             }
             Text(e.title).lineLimit(2).strikethrough(e.done)
-            Spacer()
+            Spacer(minLength: 8)
             if !e.category.isEmpty { Text(e.category).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            Text(when(e)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            Text(when(e)).font(.caption).monospacedDigit().foregroundStyle(.secondary).fixedSize()
         }
     }
 
@@ -122,6 +131,16 @@ struct ListView: View {
             if !model.pomodoro.idle { Button("Stop") { model.stopPomodoro() } }
         }
         .controlSize(.small)
+    }
+
+    private var syncProblem: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Circle().fill(Color.red).frame(width: 9, height: 9)
+            Text("Sync failed: \(model.syncError)").font(.caption).lineLimit(4).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Retry") { model.sync() }.controlSize(.small).disabled(model.syncing)
+        }
     }
 
     private func alertStatus(_ light: AlertLight) -> some View {
@@ -140,7 +159,7 @@ struct ListView: View {
                 Text("All").tag("")
                 ForEach(model.categories, id: \.self) { Text($0).tag($0) }
             }
-            .labelsHidden().frame(width: 110)
+            .labelsHidden().fixedSize()
             Toggle("Done (\(model.done.count))", isOn: $showDone).toggleStyle(.button)
             Spacer()
             Button { model.sync() } label: {
@@ -183,7 +202,7 @@ struct ListView: View {
         let left = e.due.timeIntervalSince(model.now)
         if !e.done && left > 0 && left < 3600 { return "in \(Int((left / 60).rounded(.up))) min" }
         if Calendar.current.isDate(e.due, inSameDayAs: model.now) { return e.due.formatted(date: .omitted, time: .shortened) }
-        return e.due.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        return e.due.formatted(.dateTime.day().month(.abbreviated)) + ", " + e.due.formatted(date: .omitted, time: .shortened)
     }
 
     static func nextHour() -> Date {

@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: ListView(model: model))
+        popover.contentViewController = listController()
         rope.onClick = { [weak self] in self?.toggleList() }
         rope.onTimer = { [weak self] minutes, point in
             guard let self = self else { return }
@@ -48,8 +48,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return false
     }
 
+    /// Popover and window follow the size of the list.
+    private func listController() -> NSViewController {
+        let controller = NSHostingController(rootView: ListView(model: model))
+        controller.sizingOptions = .preferredContentSize
+        return controller
+    }
+
     private func showWindow() {
-        let w = window ?? NSWindow(contentViewController: NSHostingController(rootView: ListView(model: model)))
+        let w = window ?? NSWindow(contentViewController: listController())
         if window == nil {
             w.title = "NotesnookReminder"
             w.styleMask = [.titled, .closable]

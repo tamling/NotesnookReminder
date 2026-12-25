@@ -38,6 +38,14 @@ jobs:
           bash install.sh --build-only "$RUNNER_TEMP"
           codesign --force --sign - "$RUNNER_TEMP/NotesnookReminder.app"
 
+      - name: Render layout preview
+        run: bash tests/preview.sh "$RUNNER_TEMP/preview"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: ${{ runner.temp }}/preview/*.png
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newReminder, readCategory, toEntries } from "../build/reminder-logic.js";
-import { Session } from "../build/reminder-session.js";
+import { Session, describe } from "../build/reminder-session.js";
 
 const MIN = 60_000;
 function fake({ offline = false } = {}) {
@@ -62,4 +62,8 @@ test("snoozing keeps the original date and category", async () => {
   assert.deepEqual([s.reminders[0].date, s.reminders[0].category], [17 * MIN, "Work"]);
   assert.equal(f.rows.get("r1").date, 7 * MIN);
   await f.run({ cmd: "snooze", id: "r1" }); assert.equal(f.rows.get("r1").snoozeUntil, 17 * MIN);
+});
+test("network errors name their cause", () => {
+  assert.equal(describe(new TypeError("fetch failed", { cause: { code: "EHOSTUNREACH" } })), "fetch failed (EHOSTUNREACH)");
+  assert.equal(describe(new Error("x")), "x"); assert.equal(describe("y"), "y");
 });
