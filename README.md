@@ -16,6 +16,8 @@ bash ~/NotesnookReminder/install.sh
 bash ~/NotesnookReminder/login.sh
 ```
 
+No icon in the menu bar? Open NotesnookReminder from Applications again. The list then appears in a window.
+
 Requirements: macOS 14+, Node.js 26+, Xcode or the Command Line Tools, a reachable self-hosted Notesnook server.
 `login.sh` asks for the server address and uses ports 5264 (sync), 8264 (auth), 7264 (events) and 6264 (monograph).
 

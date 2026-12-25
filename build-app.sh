@@ -1,7 +1,8 @@
 #!/bin/bash
-# Compiles the menu bar app into the given folder. Used by install.sh and the release workflow.
+# Only compiles the app. Used by install.sh and the release workflow. To install, run install.sh.
 set -euo pipefail
 OUT="${1:?Usage: build-app.sh <output folder>}"
+case "$OUT" in /Applications*|"$HOME"/Applications*) echo "Error: to install the app, run install.sh" >&2; exit 1 ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$OUT/NotesnookReminder.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

@@ -47,9 +47,9 @@ codesign --force --sign - "$APP"
 echo "3/3 Installing to /Applications ..."
 rm -rf /Applications/NotesnookReminder.app
 cp -R "$APP" /Applications/
-if [ -f "$NOTESNOOK_MCP_DIR/config.json" ]; then
-  open /Applications/NotesnookReminder.app
-  echo "Done."
-else
-  echo "Done. Now sign in with: bash \"$HERE/login.sh\""
+cp "$HERE/login.sh" "$HERE/env.sh" "$BASE/"
+open /Applications/NotesnookReminder.app
+echo "Done. The app is running in the menu bar."
+if [ ! -f "$NOTESNOOK_MCP_DIR/config.json" ]; then
+  echo "Now sign in with: bash \"$HERE/login.sh\""
 fi

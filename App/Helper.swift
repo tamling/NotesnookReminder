@@ -9,7 +9,7 @@ final class Helper {
 
     func start() throws {
         guard let script = Bundle.main.url(forResource: "helper", withExtension: "sh") else {
-            throw CocoaError(.fileNoSuchFile)
+            throw NSError(domain: "NotesnookReminder", code: 1, userInfo: [NSLocalizedDescriptionKey: "Setup is incomplete. Run install.sh."])
         }
         let p = Process(), stdin = Pipe(), stdout = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")

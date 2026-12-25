@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var watch: AnyCancellable?
     private var closedAt = Date.distantPast
     private var wasOpen = false
+    private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -35,6 +36,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         watch = model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateTitle() }
         model.onOpen = { [weak self] in self?.showList() }
         model.launch()
+        if !UserDefaults.standard.bool(forKey: "welcomed") {
+            UserDefaults.standard.set(true, forKey: "welcomed")
+            showWindow()
+        }
+    }
+
+    /// Opening the app again shows the list in a window, even if the menu bar icon is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showWindow()
+        return false
+    }
+
+    private func showWindow() {
+        let w = window ?? NSWindow(contentViewController: NSHostingController(rootView: ListView(model: model)))
+        if window == nil {
+            w.title = "NotesnookReminder"
+            w.styleMask = [.titled, .closable]
+            w.isReleasedWhenClosed = false
+            w.center()
+            window = w
+        }
+        model.checkAlerts()
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
     }
 
     private func updateTitle() {

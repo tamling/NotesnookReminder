@@ -46,7 +46,7 @@ struct ListView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Not signed in yet").bold()
             Text("Run this in Terminal, then connect here:").font(.caption)
-            Text("bash ~/NotesnookReminder/login.sh").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+            Text(#"bash ~/Library/Application\ Support/NotesnookReminder/login.sh"#).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
             Button("Connect") { model.connect() }
         }
     }
