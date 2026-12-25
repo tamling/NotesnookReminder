@@ -49,4 +49,4 @@ jobs:
             git push origin HEAD:main
           fi
           git archive --format=zip --prefix=NotesnookReminder/ -o NotesnookReminder.zip HEAD
-          gh release create "v$VERSION" NotesnookReminder.zip --target "$(git rev-parse HEAD)" --title "$VERSION ($DATE)" --generate-notes
+          gh release create "v$VERSION" NotesnookReminder.zip install.sh --target "$(git rev-parse HEAD)" --title "$VERSION ($DATE)" --generate-notes

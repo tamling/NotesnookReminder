@@ -38,6 +38,17 @@ if [ "${1:-}" = "--build-only" ]; then
   exit 0
 fi
 
+SRC="$(cd "$(dirname "$0")" && pwd)"
+if [ ! -f "$SRC/App/main.swift" ]; then
+  # Started on its own: fetch the newest source and continue with its script, never with an outdated copy.
+  xcrun --find git >/dev/null 2>&1 || fail "Xcode Command Line Tools are missing. Install them with: xcode-select --install"
+  SRC="$BASE/source"
+  mkdir -p "$BASE"
+  if [ -d "$SRC/.git" ]; then git -C "$SRC" pull -q --ff-only; else git clone -q "$REPO" "$SRC"; fi
+  exec bash "$SRC/install.sh"
+fi
+
+echo "NotesnookReminder $(sed -n '/CFBundleShortVersionString/{n;s/.*<string>\(.*\)<.*/\1/p;}' "$SRC/App/Info.plist")"
 echo "1/5 Checking requirements ..."
 xcrun --find swiftc >/dev/null 2>&1 || fail "Xcode Command Line Tools are missing. Install them with: xcode-select --install"
 if ! command -v node >/dev/null; then
@@ -49,13 +60,6 @@ NODE="$(command -v node)"
 case "$HELPER" in *" "*) fail "The home folder path must not contain spaces: $HOME" ;; esac
 mkdir -p "$BASE"
 chmod 700 "$BASE"
-
-# Started from a checkout: use it. Started on its own: fetch the source.
-SRC="$(cd "$(dirname "$0")" && pwd)"
-if [ ! -f "$SRC/App/main.swift" ]; then
-  SRC="$BASE/source"
-  if [ -d "$SRC/.git" ]; then git -C "$SRC" pull -q --ff-only; else git clone -q "$REPO" "$SRC"; fi
-fi
 
 pkill -x NotesnookReminder 2>/dev/null && sleep 2 || true
 

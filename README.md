@@ -11,7 +11,7 @@ A macOS menu bar app for Notesnook reminders. It syncs directly with your self-h
 ## Install
 
 ```
-bash <(curl -fsSL https://raw.githubusercontent.com/tamling/NotesnookReminder/main/install.sh)
+bash <(curl -fsSL https://github.com/tamling/NotesnookReminder/releases/latest/download/install.sh)
 ```
 
 No icon in the menu bar? Open NotesnookReminder from Applications again. The list then appears in a window.
