@@ -38,21 +38,6 @@ jobs:
           bash install.sh --build-only "$RUNNER_TEMP"
           codesign --force --sign - "$RUNNER_TEMP/NotesnookReminder.app"
 
-      - name: Render layout preview
-        run: bash tests/preview.sh "$RUNNER_TEMP/preview"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: preview
-          path: ${{ runner.temp }}/preview/*.png
-
-      - name: Store preview
-        run: |
-          cp "$RUNNER_TEMP"/preview/*.png . && git add -f ./*.png
-          TREE="$(git write-tree)"; git reset -q; rm ./*.png
-          git -c user.name=preview -c user.email=preview@example.com commit-tree "$TREE" -m preview > /tmp/c
-          git push -f origin "$(cat /tmp/c):refs/preview/latest"
-
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
