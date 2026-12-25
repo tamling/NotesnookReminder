@@ -3,14 +3,13 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = Model()
     private let rope = RopeController()
     private let timerPanel = TimerPanel()
-    private let popover = NSPopover()
+    private lazy var list = ListPanel(model: model)
     private var item: NSStatusItem!
     private var watch: AnyCancellable?
-    private var closedAt = Date.distantPast
     private var wasOpen = false
     private var window: NSWindow?
 
@@ -25,16 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             button.action = #selector(pressed)
             _ = button.sendAction(on: [.leftMouseDown])
         }
-        popover.behavior = .transient
-        popover.delegate = self
-        popover.contentViewController = listController()
         rope.onClick = { [weak self] in self?.toggleList() }
         rope.onTimer = { [weak self] minutes, point in
             guard let self = self else { return }
             self.timerPanel.ask(minutes: minutes, at: point, model: self.model)
         }
         watch = model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateTitle() }
-        model.onOpen = { [weak self] in self?.showList() }
+        model.onOpen = { [weak self] in self?.showWindow() }
         model.launch()
         if !UserDefaults.standard.bool(forKey: "welcomed") {
             UserDefaults.standard.set(true, forKey: "welcomed")
@@ -48,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return false
     }
 
-    /// Popover and window follow the size of the list.
+    /// The window follows the size of the list.
     private func listController() -> NSViewController {
         let controller = NSHostingController(rootView: ListView(model: model))
         controller.sizingOptions = .preferredContentSize
@@ -77,24 +73,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func pressed() {
         guard let button = item.button, let window = button.window else { return }
-        // Pressing the mouse button already closes the list. The click must not reopen it.
-        wasOpen = popover.isShown || Date().timeIntervalSince(closedAt) < 0.3
+        wasOpen = list.wasOpen
         let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
         rope.begin(at: NSPoint(x: frame.midX, y: frame.minY))
     }
 
-    func popoverDidClose(_ notification: Notification) { closedAt = Date() }
-
     private func toggleList() {
-        if wasOpen { popover.performClose(nil) } else { showList() }
-    }
-
-    private func showList() {
-        guard let button = item.button, !popover.isShown else { return }
+        if wasOpen { return list.close() }
         model.checkAlerts()
-        NSApp.activate(ignoringOtherApps: true)
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        list.open(below: NSEvent.mouseLocation)
     }
 }
 

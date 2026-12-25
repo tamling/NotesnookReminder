@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
-
 /// Small form at the end of the rope. Return or clicking away saves, Esc discards.
 @MainActor
 final class TimerPanel: NSObject, NSWindowDelegate {

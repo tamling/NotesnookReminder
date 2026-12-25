@@ -64,6 +64,16 @@ struct Ringer {
     }
 }
 
+enum Placement {
+    /// Centered below the icon, hanging from the menu bar, moved inwards at the screen edges.
+    static func origin(size: CGSize, anchorX: CGFloat, area: CGRect) -> CGPoint {
+        let margin: CGFloat = 8
+        let x = min(max(anchorX - size.width / 2, area.minX + margin), area.maxX - size.width - margin)
+        let y = max(area.maxY - size.height - 4, area.minY + margin)
+        return CGPoint(x: x.rounded(), y: y.rounded())
+    }
+}
+
 enum Rope {
     /// Movement within this radius counts as a click; pulling back into it cancels.
     static let deadZone = 28.0
