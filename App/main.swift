@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func pressed() {
         guard let button = item.button, let window = button.window else { return }
-        // Schon das Drücken der Maustaste schließt die Liste. Der Klick soll sie dann nicht neu öffnen.
+        // Pressing the mouse button already closes the list. The click must not reopen it.
         wasOpen = popover.isShown || Date().timeIntervalSince(closedAt) < 0.3
         let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
         rope.begin(at: NSPoint(x: frame.midX, y: frame.minY))
@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 }
 
-signal(SIGPIPE, SIG_IGN) // Ein abgestürzter Helfer darf die App nicht mitreißen.
+signal(SIGPIPE, SIG_IGN) // A crashed helper must not take the app down.
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     let delegate = AppDelegate()

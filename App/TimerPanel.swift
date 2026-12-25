@@ -3,7 +3,7 @@ import SwiftUI
 
 private final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
 
-/// Kleines Feld am Ende der Schnur. Enter oder Wegklicken speichert, Esc verwirft.
+/// Small form at the end of the rope. Return or clicking away saves, Esc discards.
 @MainActor
 final class TimerPanel: NSObject, NSWindowDelegate {
     private var panel: NSPanel?
@@ -65,8 +65,8 @@ private struct TimerForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Um \(end.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
-            TextField("Woran erinnern?", text: $draft.title).focused($focused).onSubmit(save)
+            Text("At \(end.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+            TextField("Remind me about …", text: $draft.title).focused($focused).onSubmit(save)
             CategoryField(text: $draft.category, known: categories).onSubmit(save)
         }
         .textFieldStyle(.roundedBorder)

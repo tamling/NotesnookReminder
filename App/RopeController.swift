@@ -1,6 +1,6 @@
 import AppKit
 
-/// Die Schnur: am Symbol anfassen, in beliebige Richtung ziehen, loslassen.
+/// The rope: grab the menu bar icon, pull in any direction, let go.
 @MainActor
 final class RopeController {
     var onClick: (() -> Void)?
@@ -10,7 +10,7 @@ final class RopeController {
     private var origin = NSPoint.zero
     private var pulled = false
 
-    /// Fragt Mausposition und Taste selbst ab. So klappt das Ziehen auch weit weg vom Symbol.
+    /// Polls the mouse position and button itself, so pulling works far away from the icon.
     func begin(at point: NSPoint) {
         guard timer == nil else { return }
         origin = point
@@ -70,7 +70,7 @@ final class RopeView: NSView {
         let a = window.convertPoint(fromScreen: from), b = window.convertPoint(fromScreen: to)
         let color = minutes > 0 ? NSColor.controlAccentColor : NSColor.systemGray
 
-        // Kurz hängt die Schnur durch, weit gezogen ist sie straff.
+        // A short rope sags, a long one is taut.
         let sag = max(0, 60 - hypot(b.x - a.x, b.y - a.y) / 8)
         let rope = NSBezierPath()
         rope.move(to: a)
@@ -85,7 +85,7 @@ final class RopeView: NSView {
 
         let end = Date().addingTimeInterval(Double(minutes) * 60)
         let text = minutes > 0
-            ? "\(Rope.label(minutes))  ·  \(end.formatted(date: .omitted, time: .shortened))" : "Loslassen bricht ab"
+            ? "\(Rope.label(minutes))  ·  \(end.formatted(date: .omitted, time: .shortened))" : "Release to cancel"
         let label = NSAttributedString(string: text, attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 17, weight: .semibold), .foregroundColor: NSColor.white])
         let size = label.size()

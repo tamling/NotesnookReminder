@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test
+        run: bash tests/run.sh
+
+      - name: Build app
+        run: |
+          bash build-app.sh "$RUNNER_TEMP"
+          codesign --force --sign - "$RUNNER_TEMP/NotesnookReminder.app"
+
+      # A release is created only when the version in Info.plist is new.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
+          DATE="$(plutil -extract CFBundleVersion raw App/Info.plist)"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION already exists."
+            exit 0
+          fi
+          git archive --format=zip --prefix=NotesnookReminder/ -o NotesnookReminder.zip HEAD
+          gh release create "v$VERSION" NotesnookReminder.zip --target "$GITHUB_SHA" --title "$VERSION ($DATE)" --generate-notes

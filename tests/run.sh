@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prüft die Reminder-Logik ohne Server. Aufruf: bash tests/run.sh [Pfad zu tsc]
+# Tests the reminder logic without a server. Usage: bash tests/run.sh [path to tsc]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TSC="${1:-npx --yes -p typescript@5 tsc}"

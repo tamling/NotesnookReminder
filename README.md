@@ -1,42 +1,58 @@
-# NotesnookReminder v1.3 (2026.12.25)
+<img src="Logo/logo.png" width="128" alt="NotesnookReminder logo">
 
-Menüleisten-App für Notesnook-Reminder. Synchronisiert direkt mit dem eigenen Notesnook-Server.
+# NotesnookReminder
 
-## Installieren
+A macOS menu bar app for Notesnook reminders. It syncs directly with your self-hosted Notesnook server.
+
+- Add reminders with a time and a category, mark them as done, restore them
+- Pull a rope out of the menu bar icon to set a timer: the further you pull, the longer it runs
+- Pomodoro timer: 25 minutes focus, 5 minutes break, 15 minutes after four rounds
+
+## Install
+
 ```
 git clone https://github.com/tamling/NotesnookReminder.git ~/NotesnookReminder
 bash ~/NotesnookReminder/install.sh
 bash ~/NotesnookReminder/login.sh
 ```
 
-Voraussetzungen: Node.js 26+, Xcode oder Command Line Tools, Server erreichbar.
-`login.sh` fragt nach der Serveradresse und nutzt die Ports 5264 (Sync), 8264 (Anmeldung), 7264 (Events) und 6264 (Monograph).
+Requirements: macOS 14+, Node.js 26+, Xcode or the Command Line Tools, a reachable self-hosted Notesnook server.
+`login.sh` asks for the server address and uses ports 5264 (sync), 8264 (auth), 7264 (events) and 6264 (monograph).
 
-## Erinnern
-- Fällige Reminder kommen als macOS-Mitteilung mit Ton und den Knöpfen „Erledigt“ und „In 10 min“.
-- Damit sie stehen bleiben: Systemeinstellungen > Mitteilungen > NotesnookReminder, Stil auf dauerhaft stellen.
-- Verpasste Reminder erscheinen beim nächsten Start oder Sync.
-- Die App startet bei der Anmeldung. Abschalten: Systemeinstellungen > Allgemein > Anmeldeobjekte.
+## Notifications
 
-## Ampel
-- Grün: Erlaubt, dauerhaft sichtbar, mit Ton und alle Reminder eingeplant
-- Gelb: Erlaubt, aber ohne Ton oder nur kurz sichtbar
-- Rot: Nicht erlaubt, nicht sichtbar oder ein Reminder fehlt in der Planung
+- Due reminders arrive as macOS notifications with sound and the buttons "Done" and "In 10 min".
+- To keep them on screen, set the style to persistent in System Settings > Notifications > NotesnookReminder.
+- Missed reminders appear at the next start or sync.
+- The app starts at login. Turn this off in System Settings > General > Login Items.
 
-## Ablage
+| Light | Meaning |
+|---|---|
+| Green | Allowed, persistent, with sound, and every reminder is scheduled |
+| Yellow | Allowed, but silent or only shown briefly |
+| Red | Not allowed, hidden, or a reminder is not scheduled |
+
+## Data format in Notesnook
+
+- Category: `#Name` alone on the first line of the description
+- Done: the reminder is disabled
+
+## Encryption
+
+- Every reminder is encrypted on the Mac before it is sent, and only over HTTPS.
+- The server sees the ID, item type, number and time of transfers.
+- The local database is encrypted. Its key is stored in the macOS keychain, service `notesnook-reminder`.
+- Not encrypted by the app: server addresses and e-mail in the configuration, and the titles and categories in notifications, which macOS manages.
+
+## Files
+
 - App: `/Applications/NotesnookReminder.app`
-- Helfer und Daten: `~/Library/Application Support/NotesnookReminder`
-- Schlüssel und Sitzung: macOS-Schlüsselbund, Dienst `notesnook-reminder`
+- Helper and data: `~/Library/Application Support/NotesnookReminder`
 
-## Datenformat in Notesnook
-- Kategorie: `#Name` allein in der ersten Zeile der Beschreibung
-- Erledigt: Reminder deaktiviert
+## Releases
 
-## Verschlüsselung
-- Zum Server: Jeder Reminder wird auf dem Mac verschlüsselt, Transport nur über HTTPS.
-- Server sieht: ID, Art des Eintrags, Anzahl und Zeitpunkt der Übertragung.
-- Auf dem Mac: Datenbank verschlüsselt, Schlüssel im Schlüsselbund, kein Protokoll.
-- Im Klartext: Server-Adressen und E-Mail in der Konfiguration, sowie Titel und Kategorie in den Mitteilungen, die macOS selbst verwaltet.
+A push to `main` with a new version in `App/Info.plist` creates a release.
 
-## Lizenz
-Der Helfer baut auf notesnook-mcp und dem Notesnook-Kern auf (beide GPL-3.0-or-later).
+## License
+
+GPL-3.0. The helper builds on [notesnook-mcp](https://github.com/XDanielPaul/notesnook-mcp) and the [Notesnook](https://github.com/streetwriters/notesnook) core.

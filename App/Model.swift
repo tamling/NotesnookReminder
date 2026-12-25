@@ -42,7 +42,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
     var active: [Entry] { entries.filter { !$0.done } }
     var done: [Entry] { entries.filter { $0.done }.sorted { $0.doneAt > $1.doneAt } }
     var categories: [String] { Set(entries.map(\.category)).subtracting([""]).sorted() }
-    /// Serien zählen nicht mit, weil sie sich nicht abhaken lassen.
+    /// Recurring reminders do not count because they cannot be marked as done.
     var dueCount: Int { active.filter { !$0.repeats && DaySection.of($0, now: now) != .later }.count }
 
     func launch() {
@@ -50,7 +50,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in
             DispatchQueue.main.async { [weak self] in self?.checkAlerts() }
         }
-        let done = UNNotificationAction(identifier: "done", title: "Erledigt")
+        let done = UNNotificationAction(identifier: "done", title: "Done")
         let later = UNNotificationAction(identifier: "later", title: "In 10 min")
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "once", actions: [done, later], intentIdentifiers: []),
@@ -68,7 +68,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
             }
     }
 
-    /// Nur einmal eintragen, damit ein Ausschalten in den Systemeinstellungen gültig bleibt.
+    /// Register only once, so turning it off in System Settings is respected.
     private func startAtLogin() {
         guard !UserDefaults.standard.bool(forKey: "loginItem") else { return }
         if (try? SMAppService.mainApp.register()) != nil { UserDefaults.standard.set(true, forKey: "loginItem") }
@@ -86,7 +86,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
 
     func quit() { helper.stop(); NSApp.terminate(nil) }
 
-    // MARK: Reminder
+    // MARK: Reminders
 
     func add(title: String, date: Date, category: String) {
         send(["cmd": "add", "title": title, "date": date.timeIntervalSince1970 * 1000, "category": category])
@@ -97,7 +97,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
     }
     func sync() { if status == .ready { send(["cmd": "sync"]) } }
 
-    /// Ist der Helfer noch nicht bereit, wartet der Befehl, statt verloren zu gehen.
+    /// If the helper is not ready yet, the command waits instead of getting lost.
     private func send(_ command: [String: Any]) {
         if status != .ready || !helper.send(command) { pending.append(command) }
     }
@@ -117,12 +117,12 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
             waiting.forEach(send)
             scheduleReminders()
             ringMissed()
-            // macOS übernimmt neue Mitteilungen verzögert, deshalb erst kurz danach nachzählen.
+            // macOS registers new notifications with a delay, so count them a moment later.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 MainActor.assumeIsolated { self?.checkAlerts() }
             }
         case "login": status = .login
-        case "fatal": status = .failed(m.message ?? "Unbekannter Fehler")
+        case "fatal": status = .failed(m.message ?? "Unknown error")
         case "error": notice = m.message ?? ""
         default: break
         }
@@ -130,24 +130,24 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
 
     private func helperEnded() {
         switch status {
-        case .login: return // Neustart erst per Klick, sonst blockiert die App die Anmeldung im Terminal.
+        case .login: return // Restart only on click, otherwise the app would block signing in from Terminal.
         case .failed: break
-        default: status = .failed("Der Sync-Helfer wurde beendet.")
+        default: status = .failed("The sync helper has stopped.")
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
             MainActor.assumeIsolated { if case .failed = self?.status { self?.connect() } }
         }
     }
 
-    // MARK: Mitteilungen
+    // MARK: Notifications
 
-    /// Für alles, was nicht im Voraus geplant werden konnte: verspätet synchronisiert oder Mac war aus.
+    /// For everything that could not be scheduled ahead: synced late or the Mac was off.
     private func ringMissed() {
         for entry in ringer.due(entries, now: Date()) { Model.notify(center, entry: entry, at: Date()) }
         saveSeen()
     }
 
-    /// Fragt macOS nach Freigabe, Stil und Ton und zählt nach, ob alle Reminder eingeplant sind.
+    /// Asks macOS for permission, style and sound, and checks that every reminder is scheduled.
     func checkAlerts() {
         let wanted = Set(planned.filter { $0.due > Date().addingTimeInterval(5) }.map(Model.requestID))
         center.getNotificationSettings { [center] settings in
@@ -168,7 +168,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
     }
 
     private var planned: [Entry] {
-        Array(active.filter { $0.hasTime && $0.due > Date() }.prefix(50)) // macOS erlaubt 64 geplante Mitteilungen.
+        Array(active.filter { $0.hasTime && $0.due > Date() }.prefix(50)) // macOS allows 64 scheduled notifications.
     }
 
     private func saveSeen() { UserDefaults.standard.set(Array(ringer.seen), forKey: "seen") }
@@ -177,7 +177,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         let upcoming = planned
         upcoming.forEach { ringer.skip($0) }
         let wanted = Dictionary(upcoming.map { (Model.requestID($0), $0) }, uniquingKeysWith: { a, _ in a })
-        // Gerade fällige bleiben drin, sonst könnte ein Sync sie kurz vor dem Auslösen löschen.
+        // Keep those due right now, otherwise a sync could remove them just before they fire.
         let valid = Set(active.map(Model.requestID))
         center.getPendingNotificationRequests { [center] requests in
             let known = Set(requests.map(\.identifier).filter { $0.hasPrefix("r|") })
@@ -203,7 +203,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         content.sound = .default
         content.categoryIdentifier = actions
         content.userInfo = ["id": reminder]
-        // Nach Uhrzeit statt Restdauer, damit Ruhezustand nichts verschiebt. Schon Fälliges geht sofort raus.
+        // Scheduled by clock time, not duration, so sleep does not shift it. Overdue ones go out at once.
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let trigger = date.timeIntervalSinceNow > 2 ? UNCalendarNotificationTrigger(dateMatching: parts, repeats: false) : nil
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
@@ -244,13 +244,13 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         if pomodoro.tick(now) { schedulePomodoro() }
     }
 
-    /// Im Voraus geplant, damit die Mitteilung auch kommt, wenn macOS die App drosselt.
+    /// Scheduled ahead so the notification arrives even if macOS throttles the app.
     private func schedulePomodoro() {
         guard let end = pomodoro.end else {
             return center.removePendingNotificationRequests(withIdentifiers: ["pomodoro"])
         }
         let focus = pomodoro.phase == .focus
-        Model.notify(center, id: "pomodoro", title: focus ? "Fokus vorbei" : "Pause vorbei",
-                     body: focus ? "Zeit für eine Pause." : "Bereit für die nächste Runde?", at: end)
+        Model.notify(center, id: "pomodoro", title: focus ? "Focus finished" : "Break finished",
+                     body: focus ? "Time for a break." : "Ready for the next round?", at: end)
     }
 }

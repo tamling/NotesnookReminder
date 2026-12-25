@@ -15,7 +15,7 @@ struct Entry: Decodable, Identifiable, Equatable {
 }
 
 enum DaySection: String, CaseIterable {
-    case overdue = "Überfällig", today = "Heute", later = "Später"
+    case overdue = "Overdue", today = "Today", later = "Later"
 
     static func of(_ e: Entry, now: Date, calendar: Calendar = .current) -> DaySection {
         if !e.hasTime { return .later }
@@ -24,23 +24,23 @@ enum DaySection: String, CaseIterable {
     }
 }
 
-/// Ampel: Kann macOS wirklich an alles erinnern?
+/// Traffic light: can macOS really deliver every reminder?
 struct AlertLight: Equatable {
     enum Color { case green, yellow, red }
     let color: Color
     let text: String
 
     static func of(allowed: Bool, visible: Bool, persistent: Bool, sound: Bool, planned: Int, missing: Int) -> AlertLight {
-        if !allowed { return AlertLight(color: .red, text: "Mitteilungen nicht erlaubt") }
-        if !visible { return AlertLight(color: .red, text: "Mitteilungen werden nicht angezeigt") }
-        if missing > 0 { return AlertLight(color: .red, text: "\(missing) Reminder nicht eingeplant") }
-        if !sound { return AlertLight(color: .yellow, text: "Mitteilungen ohne Ton") }
-        if !persistent { return AlertLight(color: .yellow, text: "Mitteilungen verschwinden von selbst") }
-        return AlertLight(color: .green, text: "Mitteilungen aktiv, \(planned) eingeplant")
+        if !allowed { return AlertLight(color: .red, text: "Notifications not allowed") }
+        if !visible { return AlertLight(color: .red, text: "Notifications are hidden") }
+        if missing > 0 { return AlertLight(color: .red, text: "\(missing) reminder(s) not scheduled") }
+        if !sound { return AlertLight(color: .yellow, text: "Notifications have no sound") }
+        if !persistent { return AlertLight(color: .yellow, text: "Notifications disappear on their own") }
+        return AlertLight(color: .green, text: "Notifications on, \(planned) scheduled")
     }
 }
 
-/// Merkt sich, woran schon erinnert wurde (nur IDs und Zeiten, keine Inhalte).
+/// Remembers what has already been announced (IDs and times only, no content).
 struct Ringer {
     let since: Date
     private(set) var seen: Set<String>
@@ -50,8 +50,8 @@ struct Ringer {
     static func key(_ e: Entry) -> String { "\(e.id)|\(Int(e.date))" }
     mutating func skip(_ e: Entry) { seen.insert(Ringer.key(e)) }
 
-    /// Neu fällige Reminder, auch verpasste und verspätet synchronisierte.
-    /// Was vor der Einrichtung fällig war, bleibt still.
+    /// Newly due reminders, including missed and late-synced ones.
+    /// Anything due before setup stays silent.
     mutating func due(_ entries: [Entry], now: Date) -> [Entry] {
         let hits = entries.filter { !$0.done && $0.hasTime && $0.due <= now && $0.due > since && !seen.contains(Ringer.key($0)) }
         hits.forEach { skip($0) }
@@ -65,14 +65,14 @@ struct Ringer {
 }
 
 enum Rope {
-    /// Bis hierhin gilt eine Bewegung als Klick, und Zurückziehen bricht ab.
+    /// Movement within this radius counts as a click; pulling back into it cancels.
     static let deadZone = 28.0
-    /// (Schrittweite in Minuten, Anzahl Schritte, Punkte pro Schritt)
+    /// (step size in minutes, number of steps, points per step)
     private static let gears: [(minutes: Int, steps: Int, points: Double)] = [
         (1, 15, 10), (5, 9, 13), (15, 12, 14), (30, 40, 14)
     ]
 
-    /// Kurz gezogen minutengenau, weiter draußen immer gröber. Höchstens 24 Stunden.
+    /// Exact minutes for short pulls, coarser further out. 24 hours at most.
     static func minutes(distance: Double) -> Int {
         var rest = distance - deadZone
         guard rest >= 0 else { return 0 }
@@ -83,7 +83,7 @@ enum Rope {
             if steps < gear.steps { break }
             rest -= Double(gear.steps) * gear.points
         }
-        // Ab der ersten 5er-Stufe glatte Werte: 15, 20, 25 statt 16, 21, 26.
+        // Round values from the first 5-minute step on: 15, 20, 25 instead of 16, 21, 26.
         return min(total > 15 ? total - 1 : total, 24 * 60)
     }
 
@@ -95,7 +95,7 @@ enum Rope {
 }
 
 struct Pomodoro: Equatable {
-    enum Phase: String { case focus = "Fokus", short = "Pause", long = "Lange Pause" }
+    enum Phase: String { case focus = "Focus", short = "Break", long = "Long break" }
 
     private(set) var phase = Phase.focus
     private(set) var finished = 0
@@ -119,8 +119,8 @@ struct Pomodoro: Equatable {
     mutating func pause(_ now: Date) { left = remaining(now); end = nil }
     mutating func stop() { self = Pomodoro() }
 
-    /// Nach dem Fokus läuft die Pause sofort los. Die nächste Fokusphase startet erst per Klick.
-    /// Liefert true, wenn eine Phase zu Ende ging.
+    /// The break starts right after focus. The next focus phase waits for a click.
+    /// Returns true when a phase has ended.
     mutating func tick(_ now: Date) -> Bool {
         guard let over = end, now >= over else { return false }
         if phase == .focus {
@@ -128,7 +128,7 @@ struct Pomodoro: Equatable {
             phase = finished % 4 == 0 ? .long : .short
             left = Pomodoro.length(phase)
             end = over.addingTimeInterval(left)
-            _ = tick(now) // Mac war im Ruhezustand: Pause kann schon vorbei sein.
+            _ = tick(now) // The Mac was asleep: the break may be over already.
         } else {
             phase = .focus
             left = Pomodoro.length(.focus)

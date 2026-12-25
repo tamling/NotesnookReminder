@@ -1,5 +1,5 @@
-// Verarbeitet die Befehle der App. Schreibt zuerst lokal und synchronisiert danach
-// im Hintergrund, damit Anlegen und Abhaken auch ohne Verbindung funktionieren.
+// Handles commands from the app. Writes locally first and syncs afterwards
+// in the background, so adding and completing also work offline.
 import { newReminder, toEntries, type ReminderItem } from "./reminder-logic.js";
 
 export type Store = {
@@ -42,7 +42,7 @@ export class Session {
     await this.publish();
   }
 
-  /** Gibt den laufenden Sync zurück, damit Tests darauf warten können. */
+  /** Returns the running sync so tests can wait for it. */
   async handle(command: Command): Promise<Promise<void>[]> {
     try {
       switch (command.cmd) {
@@ -53,20 +53,20 @@ export class Session {
           break;
         case "done": {
           const item = await this.store.get(String(command.id));
-          if (!item) throw new Error("Der Reminder existiert nicht mehr.");
-          if (item.mode === "repeat") throw new Error("Wiederkehrende Reminder lassen sich nicht abhaken.");
+          if (!item) throw new Error("This reminder no longer exists.");
+          if (item.mode === "repeat") throw new Error("Recurring reminders cannot be marked as done.");
           await this.store.save({ id: item.id, disabled: command.done === true });
           break;
         }
         case "snooze": {
           const item = await this.store.get(String(command.id));
-          if (!item) throw new Error("Der Reminder existiert nicht mehr.");
-          if (typeof command.until !== "number" || !Number.isFinite(command.until)) throw new Error("Die Zeit fehlt.");
+          if (!item) throw new Error("This reminder no longer exists.");
+          if (typeof command.until !== "number" || !Number.isFinite(command.until)) throw new Error("The time is missing.");
           await this.store.save({ id: item.id, snoozeUntil: command.until });
           break;
         }
         default:
-          throw new Error(`Unbekannter Befehl: ${String(command.cmd)}`);
+          throw new Error(`Unknown command: ${String(command.cmd)}`);
       }
     } catch (e) {
       this.send({ type: "error", message: e instanceof Error ? e.message : String(e) });

@@ -1,4 +1,4 @@
-// Reine Umrechnung zwischen Notesnook-Remindern und der Liste in der Menüleiste.
+// Pure conversion between Notesnook reminders and the menu bar list.
 
 export type ReminderItem = {
   id: string;
@@ -21,7 +21,7 @@ export type Entry = {
   doneAt: number;
 };
 
-/** Die Kategorie steht als "#Name" allein in der ersten Zeile der Beschreibung. */
+/** The category is stored as "#Name" alone on the first line of the description. */
 export function readCategory(description?: string): string {
   const first = (description ?? "").split(/\r?\n/, 1)[0].trim();
   return /^#[^#\s]/.test(first) ? first.slice(1).trim() : "";
@@ -37,7 +37,7 @@ export function toEntry(r: ReminderItem, upcoming: (r: ReminderItem) => number, 
     id: r.id,
     title: r.title,
     category: readCategory(r.description),
-    // Einmalige Reminder behalten die Schlummerzeit, damit sie auch verspätet noch erinnern.
+    // One-time reminders keep the snooze time so they can still fire late.
     date: r.snoozeUntil && r.snoozeUntil > (r.mode === "repeat" ? now : base) ? r.snoozeUntil : base,
     mode: r.mode,
     done: !!r.disabled,
@@ -45,7 +45,7 @@ export function toEntry(r: ReminderItem, upcoming: (r: ReminderItem) => number, 
   };
 }
 
-/** Abgeschaltete Serien sind nicht "erledigt" und bleiben deshalb draußen. */
+/** Disabled recurring reminders are not "done", so they are left out. */
 export function toEntries(items: ReminderItem[], upcoming: (r: ReminderItem) => number, now = Date.now()): Entry[] {
   return items
     .filter((r) => !(r.mode === "repeat" && r.disabled))
@@ -55,16 +55,16 @@ export function toEntries(items: ReminderItem[], upcoming: (r: ReminderItem) => 
 
 export function newReminder(input: { title?: unknown; date?: unknown; category?: unknown }) {
   const title = typeof input.title === "string" ? input.title.replace(/\s+/g, " ").trim() : "";
-  if (!title) throw new Error("Der Titel fehlt.");
+  if (!title) throw new Error("The title is missing.");
   if (typeof input.date !== "number" || !Number.isFinite(input.date) || input.date <= 0)
-    throw new Error("Die Zeit fehlt.");
+    throw new Error("The time is missing.");
   const category = cleanCategory(typeof input.category === "string" ? input.category : "");
   return {
     title,
     date: Math.round(input.date),
     description: category ? `#${category}` : undefined,
     mode: "once" as const,
-    // Auf dem iPhone spielt Notesnook nur bei "urgent" einen Ton ab.
+    // On iPhone, Notesnook only plays a sound for "urgent".
     priority: "urgent" as const,
     disabled: false
   };

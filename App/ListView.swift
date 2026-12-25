@@ -6,7 +6,7 @@ struct CategoryField: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            TextField("Kategorie", text: $text)
+            TextField("Category", text: $text)
             Menu("") { ForEach(known, id: \.self) { name in Button(name) { text = name } } }
                 .menuStyle(.borderlessButton).frame(width: 18).disabled(known.isEmpty)
         }
@@ -44,10 +44,10 @@ struct ListView: View {
 
     private var login: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Noch nicht angemeldet").bold()
-            Text("Im Terminal ausführen, danach hier verbinden:").font(.caption)
+            Text("Not signed in yet").bold()
+            Text("Run this in Terminal, then connect here:").font(.caption)
             Text("bash ~/NotesnookReminder/login.sh").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-            Button("Verbinden") { model.connect() }
+            Button("Connect") { model.connect() }
         }
     }
 
@@ -57,11 +57,11 @@ struct ListView: View {
 
     private var form: some View {
         VStack(spacing: 6) {
-            TextField("Neuer Reminder …", text: $title).onSubmit(add)
+            TextField("New reminder …", text: $title).onSubmit(add)
             HStack {
                 DatePicker("", selection: $date, displayedComponents: [.date, .hourAndMinute]).labelsHidden()
                 CategoryField(text: $category, known: model.categories).onSubmit(add)
-                Button(action: add) { Image(systemName: "plus") }.disabled(cleanTitle.isEmpty).help("Reminder anlegen")
+                Button(action: add) { Image(systemName: "plus") }.disabled(cleanTitle.isEmpty).help("Add reminder")
             }
             if !model.notice.isEmpty {
                 Text(model.notice).font(.caption).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
@@ -75,7 +75,7 @@ struct ListView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
                 if shown.isEmpty {
-                    Text(showDone ? "Noch nichts erledigt" : "Nichts offen").foregroundStyle(.secondary).padding(.vertical, 20)
+                    Text(showDone ? "Nothing done yet" : "Nothing open").foregroundStyle(.secondary).padding(.vertical, 20)
                         .frame(maxWidth: .infinity)
                 } else if showDone {
                     ForEach(shown) { row($0) }
@@ -97,12 +97,12 @@ struct ListView: View {
     private func row(_ e: Entry) -> some View {
         HStack {
             if e.repeats {
-                Image(systemName: "repeat").foregroundStyle(.secondary).help("Wiederkehrend, in Notesnook verwalten")
+                Image(systemName: "repeat").foregroundStyle(.secondary).help("Recurring, manage it in Notesnook")
             } else {
                 Button { model.setDone(e, !e.done) } label: {
                     Image(systemName: e.done ? "checkmark.circle.fill" : "circle")
                 }
-                .buttonStyle(.plain).help(e.done ? "Zurückholen" : "Abhaken")
+                .buttonStyle(.plain).help(e.done ? "Restore" : "Mark as done")
             }
             Text(e.title).lineLimit(2).strikethrough(e.done)
             Spacer()
@@ -116,10 +116,10 @@ struct ListView: View {
             Image(systemName: "timer")
             Text(model.pomodoro.phase.rawValue)
             Text(clockText(model.pomodoro.remaining(model.now))).monospacedDigit().bold()
-            if model.pomodoro.finished > 0 { Text("\(model.pomodoro.finished) geschafft").font(.caption).foregroundStyle(.secondary) }
+            if model.pomodoro.finished > 0 { Text("\(model.pomodoro.finished) done").font(.caption).foregroundStyle(.secondary) }
             Spacer()
-            Button(model.pomodoro.running ? "Anhalten" : "Start") { model.togglePomodoro() }
-            if !model.pomodoro.idle { Button("Beenden") { model.stopPomodoro() } }
+            Button(model.pomodoro.running ? "Pause" : "Start") { model.togglePomodoro() }
+            if !model.pomodoro.idle { Button("Stop") { model.stopPomodoro() } }
         }
         .controlSize(.small)
     }
@@ -130,18 +130,18 @@ struct ListView: View {
                 .frame(width: 9, height: 9)
             Text(light.text).font(.caption)
             Spacer()
-            if light.color != .green { Button("Einstellungen") { model.openAlertSettings() }.controlSize(.small) }
+            if light.color != .green { Button("Settings") { model.openAlertSettings() }.controlSize(.small) }
         }
     }
 
     private var footer: some View {
         HStack {
             Picker("", selection: $filter) {
-                Text("Alle").tag("")
+                Text("All").tag("")
                 ForEach(model.categories, id: \.self) { Text($0).tag($0) }
             }
             .labelsHidden().frame(width: 110)
-            Toggle("Erledigt (\(model.done.count))", isOn: $showDone).toggleStyle(.button)
+            Toggle("Done (\(model.done.count))", isOn: $showDone).toggleStyle(.button)
             Spacer()
             Button { model.sync() } label: {
                 Image(systemName: model.syncing ? "arrow.triangle.2.circlepath"
@@ -150,9 +150,9 @@ struct ListView: View {
             }
             .help(syncText)
             Menu {
-                Button("Über NotesnookReminder") { model.showAbout() }
+                Button("About NotesnookReminder") { model.showAbout() }
                 Divider()
-                Button("Beenden") { model.quit() }
+                Button("Quit") { model.quit() }
             } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         }
@@ -161,16 +161,16 @@ struct ListView: View {
     }
 
     private var syncText: String {
-        if model.syncing { return "Synchronisiert …" }
-        if !model.syncError.isEmpty { return "Sync fehlgeschlagen: \(model.syncError)" }
-        return model.lastSynced.map { "Zuletzt: \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Noch nicht synchronisiert"
+        if model.syncing { return "Syncing …" }
+        if !model.syncError.isEmpty { return "Sync failed: \(model.syncError)" }
+        return model.lastSynced.map { "Last sync: \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Not synced yet"
     }
 
     private var cleanTitle: String { title.trimmingCharacters(in: .whitespaces) }
 
     private func add() {
         guard !cleanTitle.isEmpty else { return }
-        guard date > Date() else { model.notice = "Die Zeit liegt in der Vergangenheit."; return }
+        guard date > Date() else { model.notice = "That time is in the past."; return }
         model.notice = ""
         let exact = Calendar.current.dateInterval(of: .minute, for: date)?.start ?? date
         model.add(title: cleanTitle, date: exact, category: category)
@@ -179,7 +179,7 @@ struct ListView: View {
     }
 
     private func when(_ e: Entry) -> String {
-        if !e.hasTime { return "laufend" }
+        if !e.hasTime { return "ongoing" }
         let left = e.due.timeIntervalSince(model.now)
         if !e.done && left > 0 && left < 3600 { return "in \(Int((left / 60).rounded(.up))) min" }
         if Calendar.current.isDate(e.due, inSameDayAs: model.now) { return e.due.formatted(date: .omitted, time: .shortened) }

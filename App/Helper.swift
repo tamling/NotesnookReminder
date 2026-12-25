@@ -1,6 +1,6 @@
 import Foundation
 
-/// Startet den Sync-Helfer und tauscht JSON-Zeilen mit ihm aus.
+/// Starts the sync helper and exchanges JSON lines with it.
 final class Helper {
     var onLine: ((Data) -> Void)?
     var onExit: (() -> Void)?
@@ -19,7 +19,7 @@ final class Helper {
         try p.run()
         process = p
         input = stdin.fileHandleForWriting
-        // Eigener Thread, der bis zum Ende liest. So geht auch die letzte Zeile nicht verloren.
+        // Dedicated thread that reads until the end, so the last line is never lost.
         let output = stdout.fileHandleForReading
         Thread.detachNewThread { [weak self] in
             var buffer = Data()

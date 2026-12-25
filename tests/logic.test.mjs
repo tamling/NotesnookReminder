@@ -16,26 +16,26 @@ function fake({ offline = false } = {}) {
   return { rows, sent, run: async (c) => { await Promise.all(await s.handle(c)); return sent.at(-1); } };
 }
 
-test("Kategorie wird geschrieben und wieder gelesen", () => {
-  for (const [i, o] of [["Uni", "Uni"], ["#Uni", "Uni"], [" Big\nFour ", "Big Four"], ["", ""], ["Übung C#", "Übung C#"]])
+test("category survives a round trip", () => {
+  for (const [i, o] of [["Work", "Work"], ["#Work", "Work"], [" Big\nFour ", "Big Four"], ["", ""], ["Café C#", "Café C#"]])
     assert.equal(readCategory(newReminder({ title: "x", date: MIN, category: i }).description), o);
 });
-test("normale Beschreibung ist keine Kategorie", () => {
-  for (const d of [undefined, "", "Raum 3", "## Titel", "# Titel", "Text\n#Uni"]) assert.equal(readCategory(d), "");
+test("an ordinary description is not a category", () => {
+  for (const d of [undefined, "", "Room 3", "## Title", "# Title", "Text\n#Work"]) assert.equal(readCategory(d), "");
 });
-test("Eingaben werden geprüft, Sekunden bleiben für die Schnur erhalten", () => {
+test("input is validated, seconds are kept for the rope", () => {
   assert.throws(() => newReminder({ title: "  ", date: MIN }));
   assert.throws(() => newReminder({ title: "x" }));
   assert.throws(() => newReminder({ title: "x", date: NaN }));
   assert.equal(newReminder({ title: "x", date: 5 * MIN + 12_000 }).date, 5 * MIN + 12_000);
 });
-test("Serien: nächster Termin, abgeschaltete fehlen; Schlummern verschiebt", () => {
+test("recurring: next date, disabled ones hidden; snoozing moves the date", () => {
   const b = { title: "t", date: MIN, dateModified: 1 };
   const e = toEntries([{ ...b, id: "a", mode: "repeat" }, { ...b, id: "b", mode: "repeat", disabled: true },
     { ...b, id: "c", mode: "once", snoozeUntil: 50 * MIN }], () => 999 * MIN, 10 * MIN);
   assert.deepEqual(e.map((x) => [x.id, x.date]), [["c", 50 * MIN], ["a", 999 * MIN]]);
 });
-test("anlegen, abhaken, zurückholen ohne Datenverlust", async () => {
+test("add, complete and restore without data loss", async () => {
   const f = fake();
   await f.run({ cmd: "add", title: "Backup", date: 7 * MIN, category: "Homelab" });
   let s = await f.run({ cmd: "done", id: "r1", done: true });
@@ -43,23 +43,23 @@ test("anlegen, abhaken, zurückholen ohne Datenverlust", async () => {
   s = await f.run({ cmd: "done", id: "r1", done: false });
   assert.equal(s.reminders[0].done, false); assert.equal(s.syncing, false);
 });
-test("offline bleibt der Eintrag erhalten und der Fehler sichtbar", async () => {
+test("offline keeps the entry and shows the error", async () => {
   const f = fake({ offline: true });
   const s = await f.run({ cmd: "add", title: "x", date: MIN });
   assert.equal(s.reminders.length, 1); assert.equal(s.syncError, "offline"); assert.equal(s.syncing, false);
 });
-test("Serie abhaken, unbekannte ID und unbekannter Befehl ändern nichts", async () => {
+test("completing a series, unknown ID and unknown command change nothing", async () => {
   const f = fake(); f.rows.set("s", { id: "s", title: "t", date: MIN, mode: "repeat", dateModified: 1 });
   for (const c of [{ cmd: "done", id: "s", done: true }, { cmd: "done", id: "weg", done: true }, { cmd: "?" }]) {
     await f.run(c); assert.equal(f.sent.at(-2).type, "error");
   }
   assert.equal(f.rows.size, 1); assert.equal(f.rows.get("s").disabled, undefined);
 });
-test("schlummern behält Termin und Kategorie, Ablauf bleibt sichtbar", async () => {
+test("snoozing keeps the original date and category", async () => {
   const f = fake();
-  await f.run({ cmd: "add", title: "x", date: 7 * MIN, category: "Uni" });
+  await f.run({ cmd: "add", title: "x", date: 7 * MIN, category: "Work" });
   const s = await f.run({ cmd: "snooze", id: "r1", until: 17 * MIN });
-  assert.deepEqual([s.reminders[0].date, s.reminders[0].category], [17 * MIN, "Uni"]);
+  assert.deepEqual([s.reminders[0].date, s.reminders[0].category], [17 * MIN, "Work"]);
   assert.equal(f.rows.get("r1").date, 7 * MIN);
   await f.run({ cmd: "snooze", id: "r1" }); assert.equal(f.rows.get("r1").snoozeUntil, 17 * MIN);
 });

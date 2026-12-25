@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Läuft, solange die Menüleisten-App läuft: Eine JSON-Zeile pro Befehl auf stdin,
-// eine JSON-Zeile pro Antwort auf stdout.
+// Runs as long as the menu bar app does: one JSON line per command on stdin,
+// one JSON line per response on stdout.
 import { createInterface } from "node:readline";
 import { existsSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -16,7 +16,7 @@ const SYNC_EVERY_MS = 2 * 60_000;
 const PID_FILE = path.join(APP_DIR, "reminder.pid");
 const send = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
-/** Räumt die Sperre nur weg, wenn sie von einem abgestürzten eigenen Prozess stammt. */
+/** Clears the lock only if it was left behind by a crashed process of our own. */
 function lockProfile() {
   if (existsSync(PID_FILE)) {
     const pid = Number(readFileSync(PID_FILE, "utf-8"));
@@ -64,7 +64,7 @@ async function main() {
   const queue = new SerialQueue();
 
   const stop = async () => {
-    // Offene Änderungen liegen schon in der lokalen Datenbank und gehen beim nächsten Start raus.
+    // Pending changes are already in the local database and are pushed on the next start.
     setTimeout(() => process.exit(0), 3000).unref();
     await close().catch(() => {});
     process.exit(0);
@@ -78,7 +78,7 @@ async function main() {
     try {
       command = JSON.parse(line);
     } catch {
-      return send({ type: "error", message: "Ungültiger Befehl." });
+      return send({ type: "error", message: "Invalid command." });
     }
     queue.run(() => session.handle(command)).catch((e) => send({ type: "error", message: String(e) }));
   });
