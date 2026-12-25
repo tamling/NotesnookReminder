@@ -51,7 +51,7 @@ Requirements: macOS 14+, Node.js 26+, Xcode or the Command Line Tools, a reachab
 
 ## Releases
 
-A push to `main` with a new version in `App/Info.plist` creates a release.
+Every push to `main` creates a release. The version number goes up automatically.
 
 ## License
 

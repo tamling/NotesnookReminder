@@ -18,21 +18,35 @@ jobs:
       - name: Test
         run: bash tests/run.sh
 
+      # Every push gets a release. If the version was not raised by hand, raise the minor number.
+      - name: Set version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
+          while gh release view "v$VERSION" >/dev/null 2>&1; do
+            VERSION="${VERSION%%.*}.$(( ${VERSION##*.} + 1 ))"
+          done
+          DATE="$(TZ=Europe/Oslo date +%Y.%m.%d)"
+          plutil -replace CFBundleShortVersionString -string "$VERSION" App/Info.plist
+          plutil -replace CFBundleVersion -string "$DATE" App/Info.plist
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "DATE=$DATE" >> "$GITHUB_ENV"
+
       - name: Build app
         run: |
           bash build-app.sh "$RUNNER_TEMP"
           codesign --force --sign - "$RUNNER_TEMP/NotesnookReminder.app"
 
-      # A release is created only when the version in Info.plist is new.
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
-          DATE="$(plutil -extract CFBundleVersion raw App/Info.plist)"
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "v$VERSION already exists."
-            exit 0
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qam "Release v$VERSION"
+            git push origin HEAD:main
           fi
           git archive --format=zip --prefix=NotesnookReminder/ -o NotesnookReminder.zip HEAD
-          gh release create "v$VERSION" NotesnookReminder.zip --target "$GITHUB_SHA" --title "$VERSION ($DATE)" --generate-notes
+          gh release create "v$VERSION" NotesnookReminder.zip --target "$(git rev-parse HEAD)" --title "$VERSION ($DATE)" --generate-notes
