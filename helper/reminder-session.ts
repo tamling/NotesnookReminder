@@ -21,6 +21,8 @@ export type Store = {
   replaceTag(noteId: string, from: string, to: string): Promise<void>;
   removeReminder(id: string): Promise<void>;
   sync(reason: string): Promise<void>;
+  /** Drops a connection that may be dead, for example after sleep. */
+  disconnect(): Promise<void>;
   lastSynced(): Promise<number>;
 };
 export type Command = { cmd?: unknown; [key: string]: unknown };
@@ -31,6 +33,30 @@ export function describe(e: unknown): string {
   const cause = e.cause as { code?: string; message?: string } | undefined;
   const detail = cause?.code ?? cause?.message;
   return detail && !e.message.includes(detail) ? `${e.message} (${detail})` : e.message;
+}
+
+/** Many signals in a row lead to one run, and a signal during a run to exactly one more. */
+export class Coalescer {
+  private wanted = false;
+  private running?: Promise<void>;
+
+  constructor(private readonly task: () => Promise<void>, private readonly delay = 300) {}
+
+  signal(): Promise<void> {
+    this.wanted = true;
+    this.running ??= this.loop().finally(() => {
+      this.running = undefined;
+    });
+    return this.running;
+  }
+
+  private async loop() {
+    while (this.wanted) {
+      await new Promise((resolve) => setTimeout(resolve, this.delay));
+      this.wanted = false;
+      await this.task().catch(() => {});
+    }
+  }
 }
 
 export class Session {
@@ -139,6 +165,7 @@ export class Session {
     try {
       switch (command.cmd) {
         case "sync":
+          if (command.fresh === true) await this.store.disconnect();
           break;
         case "notebook": {
           const { all } = await this.store.notebooks();

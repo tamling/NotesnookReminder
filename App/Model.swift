@@ -117,7 +117,8 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         UserDefaults.standard.set(id, forKey: "notebook")
         send(["cmd": "notebook", "id": id])
     }
-    func sync() { if status == .ready { send(["cmd": "sync"]) } }
+    /// Starts with a new connection, because the old one may be dead after sleep.
+    func sync() { if status == .ready { send(["cmd": "sync", "fresh": true]) } }
 
     /// If the helper is not ready yet, the command waits instead of getting lost.
     private func send(_ command: [String: Any]) {

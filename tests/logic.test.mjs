@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { newReminder, readCategory, toEntries, writeCategory } from "../build/reminder-logic.js";
 import { isDone, markDone, pickNotebook } from "../build/reminder-notes.js";
-import { Session, describe } from "../build/reminder-session.js";
+import { Coalescer, Session, describe } from "../build/reminder-session.js";
 
 const MIN = 60_000;
 function fake({ offline = false, notebook = false } = {}) {
@@ -18,7 +18,7 @@ function fake({ offline = false, notebook = false } = {}) {
     renameNote: async (id, title) => { notes.get(id).title = title; }, replaceTag: async (id, from, to) => { notes.get(id).category = to; },
     removeReminder: async (id) => { rows.delete(id); links.splice(links.findIndex((l) => l[1] === id), 1); },
     upcoming: () => 999 * MIN, lastSynced: async () => 0,
-    sync: async () => { if (offline) throw new Error("offline"); }
+    disconnect: async () => {}, sync: async () => { if (offline) throw new Error("offline"); }
   };
   const s = new Session(store, (m) => sent.push(m));
   return { rows, notes, sent, run: async (c) => { await Promise.all(await s.handle(c)); return sent.at(-1); } };
@@ -130,4 +130,10 @@ test("editing a reminder keeps its description", async () => {
   assert.equal(f.rows.get("x").description, "#New\nRoom 3");
   assert.equal(writeCategory("Room 3", ""), "Room 3"); assert.equal(writeCategory("#A", ""), ""); assert.equal(writeCategory(undefined, "B"), "#B");
   await f.run({ cmd: "edit", id: "gone", title: "u" }); assert.equal(f.sent.at(-2).type, "error");
+});
+test("signals from the server are bundled, none gets lost", async () => {
+  let runs = 0, c;
+  c = new Coalescer(async () => { runs++; if (runs === 1) { c.signal(); c.signal(); } if (runs === 2) throw new Error("offline"); }, 1);
+  c.signal(); c.signal(); await c.signal(); assert.equal(runs, 2);
+  await c.signal(); assert.equal(runs, 3);
 });

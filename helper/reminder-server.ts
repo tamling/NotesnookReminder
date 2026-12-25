@@ -4,7 +4,7 @@
 import { createInterface } from "node:readline";
 import { existsSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { getUpcomingReminderTime } from "@notesnook/core";
+import { EVENTS, getUpcomingReminderTime } from "@notesnook/core";
 import { openDatabase } from "./db.js";
 import { APP_DIR, ensureAppDir } from "./paths.js";
 import { acquireProfileLock } from "./profile-lock.js";
@@ -12,9 +12,10 @@ import { SerialQueue } from "./serial-queue.js";
 import { NotesnookSync } from "./sync.js";
 import type { ReminderItem } from "./reminder-logic.js";
 import { pickNotebook } from "./reminder-notes.js";
-import { Session, type Command, type Store } from "./reminder-session.js";
+import { Coalescer, Session, type Command, type Store } from "./reminder-session.js";
 
-const SYNC_EVERY_MS = 2 * 60_000;
+// Only a fallback: the server announces changes at once while the connection is open.
+const SYNC_EVERY_MS = 60_000;
 const PID_FILE = path.join(APP_DIR, "reminder.pid");
 const send = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
@@ -54,6 +55,8 @@ async function main() {
   }
 
   const syncer = new NotesnookSync(db, true);
+  // One "yes" is enough for the core to keep the connection open after a sync.
+  db.eventManager.subscribe(EVENTS.syncCheckStatus, (type: string) => ({ type, result: true }));
   // The app remembers the choice and passes it on at the start.
   let chosen = process.env.NOTESNOOK_REMINDER_NOTEBOOK ?? "";
   const listNotebooks = async () =>
@@ -128,10 +131,16 @@ async function main() {
     link: (note, reminder) => db.relations.add({ type: "note", id: note }, { type: "reminder", id: reminder }),
     upcoming: (item) => getUpcomingReminderTime(item as unknown as Parameters<typeof getUpcomingReminderTime>[0]),
     sync: (reason) => syncer.sync(reason),
+    disconnect: () => db.syncer.stop().catch(() => {}),
     lastSynced: () => db.lastSynced()
   };
   const session = new Session(store, send);
   const queue = new SerialQueue();
+  const remote = new Coalescer(() => session.sync("remote"));
+  // full: another device has pushed something. Local changes are synced by the session itself.
+  db.eventManager.subscribe(EVENTS.databaseSyncRequested, (full: boolean) => {
+    if (full) void remote.signal();
+  });
 
   const stop = async () => {
     // Pending changes are already in the local database and are pushed on the next start.
