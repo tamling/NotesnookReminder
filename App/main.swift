@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = "NotesnookReminder"
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "Notesnook Reminder")
+            button.image = CatIcon.make()
             button.imagePosition = .imageLeading
             button.font = .monospacedDigitSystemFont(ofSize: 0, weight: .regular)
             button.target = self
