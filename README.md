@@ -35,7 +35,7 @@ It uses ports 5264 (sync), 8264 (auth), 7264 (events) and 6264 (monograph).
 
 ## Data format in Notesnook
 
-Notes in the notebook `REMINDER` are tasks:
+Notes in one notebook are tasks. The app starts with the notebook `REMINDER`. Choose another one in the menu … > Notebook.
 
 - Time: a Notesnook reminder linked to the note
 - Category: the first tag of the note

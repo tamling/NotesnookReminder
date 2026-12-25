@@ -1,13 +1,16 @@
 // Handles commands from the app. Writes locally first and syncs afterwards
 // in the background, so adding and completing also work offline.
 import { cleanCategory, cleanTitle, newReminder, toEntries, type ReminderItem } from "./reminder-logic.js";
-import { currentReminder, markDone, noteEntry, type NoteItem } from "./reminder-notes.js";
+import { currentReminder, markDone, noteEntry, NO_NOTEBOOK, type NotebookItem, type NoteItem } from "./reminder-notes.js";
 
 export type Store = {
   all(): Promise<ReminderItem[]>;
   get(id: string): Promise<ReminderItem | undefined>;
   save(item: Partial<ReminderItem> & Record<string, unknown>): Promise<string>;
   upcoming(item: ReminderItem): number;
+  notebooks(): Promise<{ all: NotebookItem[]; current?: string }>;
+  /** Takes a notebook ID or "none". */
+  chooseNotebook(id: string): void;
   /** The notes in the notebook, or undefined if there is no such notebook. */
   notes(): Promise<NoteItem[] | undefined>;
   addNote(title: string, category: string): Promise<string>;
@@ -39,8 +42,11 @@ export class Session {
     const linked = new Set(notes.flatMap((n) => n.reminders.map((r) => r.id)));
     const own = (await this.store.all()).filter((r) => !linked.has(r.id));
     const tasks = notes.sort((a, b) => b.dateEdited - a.dateEdited).map((n) => noteEntry(n, upcoming));
+    const { all, current } = await this.store.notebooks();
     this.send({
       type: "state",
+      notebooks: all,
+      notebook: current ?? NO_NOTEBOOK,
       reminders: [...tasks, ...toEntries(own, upcoming)].sort((a, b) => a.date - b.date),
       syncing: this.syncing > 0,
       syncError: this.syncError,
@@ -95,6 +101,13 @@ export class Session {
       switch (command.cmd) {
         case "sync":
           break;
+        case "notebook": {
+          const { all } = await this.store.notebooks();
+          if (command.id !== NO_NOTEBOOK && !all.some((n) => n.id === command.id))
+            throw new Error("This notebook no longer exists.");
+          this.store.chooseNotebook(String(command.id));
+          break;
+        }
         case "add":
           await this.add(command);
           break;

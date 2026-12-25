@@ -1,8 +1,18 @@
-// Notes in the notebook REMINDER are tasks. Their time comes from a linked Notesnook reminder,
+// Notes in the chosen notebook are tasks. Their time comes from a linked Notesnook reminder,
 // their category from the first tag. A checked line "Done" at the top of the note marks them as done.
 import { toEntry, type Entry, type ReminderItem } from "./reminder-logic.js";
 
-export const NOTEBOOK = "REMINDER";
+/** Used until another notebook is chosen. */
+export const DEFAULT_NOTEBOOK = "REMINDER";
+export const NO_NOTEBOOK = "none";
+
+export type NotebookItem = { id: string; title: string };
+
+/** Without a choice, the notebook named REMINDER. A chosen one that was deleted is not replaced. */
+export function pickNotebook(all: NotebookItem[], chosen: string): string | undefined {
+  if (chosen) return all.find((n) => n.id === chosen)?.id;
+  return all.find((n) => n.title.trim().toUpperCase() === DEFAULT_NOTEBOOK)?.id;
+}
 
 export type NoteItem = {
   id: string;

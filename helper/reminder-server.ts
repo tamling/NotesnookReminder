@@ -11,7 +11,7 @@ import { acquireProfileLock } from "./profile-lock.js";
 import { SerialQueue } from "./serial-queue.js";
 import { NotesnookSync } from "./sync.js";
 import type { ReminderItem } from "./reminder-logic.js";
-import { NOTEBOOK } from "./reminder-notes.js";
+import { pickNotebook } from "./reminder-notes.js";
 import { Session, type Command, type Store } from "./reminder-session.js";
 
 const SYNC_EVERY_MS = 2 * 60_000;
@@ -54,8 +54,13 @@ async function main() {
   }
 
   const syncer = new NotesnookSync(db, true);
-  const findNotebook = async () =>
-    (await db.notebooks.all.items()).find((n) => n.title.trim().toUpperCase() === NOTEBOOK)?.id;
+  // The app remembers the choice and passes it on at the start.
+  let chosen = process.env.NOTESNOOK_REMINDER_NOTEBOOK ?? "";
+  const listNotebooks = async () =>
+    (await db.notebooks.all.items())
+      .map(({ id, title }) => ({ id, title }))
+      .sort((a, b) => a.title.localeCompare(b.title));
+  const findNotebook = async () => pickNotebook(await listNotebooks(), chosen);
   const store: Store = {
     all: () => db.reminders.all.items() as unknown as ReturnType<Store["all"]>,
     get: (id) => db.reminders.reminder(id) as unknown as ReturnType<Store["get"]>,
@@ -63,6 +68,13 @@ async function main() {
       const id = await db.reminders.add(item as unknown as Parameters<typeof db.reminders.add>[0]);
       if (!id) throw new Error("The reminder could not be saved.");
       return id;
+    },
+    notebooks: async () => {
+      const all = await listNotebooks();
+      return { all, current: pickNotebook(all, chosen) };
+    },
+    chooseNotebook: (id) => {
+      chosen = id;
     },
     notes: async () => {
       const notebook = await findNotebook();
@@ -91,7 +103,7 @@ async function main() {
     },
     addNote: async (title, category) => {
       const notebook = await findNotebook();
-      if (!notebook) throw new Error(`The notebook ${NOTEBOOK} no longer exists.`);
+      if (!notebook) throw new Error("The notebook no longer exists.");
       const id = await db.notes.add({ title, content: { type: "tiptap", data: "<p></p>" } });
       await db.notes.addToNotebook(notebook, id);
       if (category) {

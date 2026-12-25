@@ -12,9 +12,13 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         var syncing: Bool?
         var syncError: String?
         var lastSynced: Double?
+        var notebooks: [Notebook]?
+        var notebook: String?
     }
 
     @Published private(set) var entries: [Entry] = []
+    @Published private(set) var notebooks: [Notebook] = []
+    @Published private(set) var notebook = "none"
     @Published private(set) var status = Status.starting
     @Published private(set) var syncing = false
     @Published private(set) var syncError = ""
@@ -76,7 +80,7 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
 
     func connect() {
         status = .starting
-        do { try helper.start() } catch { status = .failed(error.localizedDescription) }
+        do { try helper.start(notebook: UserDefaults.standard.string(forKey: "notebook") ?? "") } catch { status = .failed(error.localizedDescription) }
     }
 
     func showAbout() {
@@ -100,6 +104,11 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         if !value { ringer.skip(entry); saveSeen() }
         send(["cmd": "done", "id": entry.id, "done": value])
     }
+    /// Only the ID is stored on this Mac, not the title.
+    func choose(notebook id: String) {
+        UserDefaults.standard.set(id, forKey: "notebook")
+        send(["cmd": "notebook", "id": id])
+    }
     func sync() { if status == .ready { send(["cmd": "sync"]) } }
 
     /// If the helper is not ready yet, the command waits instead of getting lost.
@@ -113,6 +122,8 @@ final class Model: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         case "state":
             entries = m.reminders ?? []
             ringer.prune(entries)
+            notebooks = m.notebooks ?? []
+            notebook = m.notebook ?? "none"
             syncing = m.syncing ?? false
             syncError = m.syncError ?? ""
             lastSynced = (m.lastSynced ?? 0) > 0 ? Date(timeIntervalSince1970: m.lastSynced! / 1000) : nil

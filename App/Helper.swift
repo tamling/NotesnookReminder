@@ -7,13 +7,14 @@ final class Helper {
     private var process: Process?
     private var input: FileHandle?
 
-    func start() throws {
+    func start(notebook: String) throws {
         guard let script = Bundle.main.url(forResource: "helper", withExtension: "sh") else {
             throw NSError(domain: "NotesnookReminder", code: 1, userInfo: [NSLocalizedDescriptionKey: "Setup is incomplete. Run install.sh."])
         }
         let p = Process(), stdin = Pipe(), stdout = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [script.path]
+        p.environment = ProcessInfo.processInfo.environment.merging(["NOTESNOOK_REMINDER_NOTEBOOK": notebook]) { $1 }
         p.standardInput = stdin
         p.standardOutput = stdout
         try p.run()

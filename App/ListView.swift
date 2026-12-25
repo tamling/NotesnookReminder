@@ -190,6 +190,13 @@ struct ListView: View {
             }
             .help(syncText)
             Menu {
+                Picker("Notebook", selection: Binding(get: { model.notebook }, set: { model.choose(notebook: $0) })) {
+                    Text("None, only reminders").tag("none")
+                    Divider()
+                    ForEach(model.notebooks) { Text($0.title).tag($0.id) }
+                }
+                .pickerStyle(.menu)
+                Divider()
                 Button("About NotesnookReminder") { model.showAbout() }
                 Divider()
                 Button("Quit") { model.quit() }

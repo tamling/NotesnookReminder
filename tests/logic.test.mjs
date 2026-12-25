@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newReminder, readCategory, toEntries } from "../build/reminder-logic.js";
-import { isDone, markDone } from "../build/reminder-notes.js";
+import { isDone, markDone, pickNotebook } from "../build/reminder-notes.js";
 import { Session, describe } from "../build/reminder-session.js";
 
 const MIN = 60_000;
 function fake({ offline = false, notebook = false } = {}) {
-  const notes = new Map(), links = [];
+  const notes = new Map(), links = []; let chosen;
   const rows = new Map(); const sent = []; let n = 0;
   const store = {
     all: async () => [...rows.values()], get: async (id) => rows.get(id),
     save: async (i) => { const id = i.id ?? `r${++n}`; rows.set(id, { ...rows.get(id), ...i, id, dateModified: 5 }); return id; },
+    notebooks: async () => ({ all: [{ id: "nb1", title: "REMINDER" }, { id: "nb2", title: "Work" }], current: chosen }), chooseNotebook: (id) => { chosen = id; },
     notes: async () => notebook ? [...notes.values()].map((x) => ({ ...x, reminders: links.filter((l) => l[0] === x.id).map((l) => rows.get(l[1])) })) : undefined,
     addNote: async (title, category) => { const id = `note${notes.size + 1}`; notes.set(id, { id, title, category, dateEdited: 1, html: "" }); return id; },
     writeNote: async (id, html) => { notes.get(id).html = html; }, link: async (a, b) => { links.push([a, b]); },
@@ -101,4 +102,12 @@ test("locked notes stay untouched", async () => {
   const f = fake({ notebook: true }); f.notes.set("l", { id: "l", title: "t", category: "", dateEdited: 1, html: undefined });
   await f.run({ cmd: "done", id: "l", done: true });
   assert.equal(f.sent.at(-2).type, "error"); assert.equal(f.notes.get("l").html, undefined);
+});
+test("choosing the notebook", async () => {
+  const all = [{ id: "a", title: "Work" }, { id: "b", title: " Reminder " }];
+  assert.equal(pickNotebook(all, ""), "b"); assert.equal(pickNotebook(all, "a"), "a");
+  assert.equal(pickNotebook(all, "none"), undefined); assert.equal(pickNotebook(all, "gone"), undefined); assert.equal(pickNotebook([], ""), undefined);
+  const f = fake(); const s = await f.run({ cmd: "notebook", id: "nb2" });
+  assert.deepEqual([s.notebook, s.notebooks.length], ["nb2", 2]);
+  await f.run({ cmd: "notebook", id: "x" }); assert.equal(f.sent.at(-2).type, "error"); assert.equal(f.sent.at(-1).notebook, "nb2");
 });

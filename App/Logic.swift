@@ -17,6 +17,11 @@ struct Entry: Decodable, Identifiable, Equatable {
     var canComplete: Bool { note || !repeats }
 }
 
+struct Notebook: Decodable, Identifiable, Equatable {
+    let id: String
+    let title: String
+}
+
 enum DaySection: String, CaseIterable {
     case overdue = "Overdue", today = "Today", later = "Later", undated = "No date"
 
